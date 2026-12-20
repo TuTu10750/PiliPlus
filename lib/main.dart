@@ -94,6 +94,11 @@ Future<void> _initAppPath() async {
 
 void main() async {
   ScaledWidgetsFlutterBinding.ensureInitialized();
+  // PaJiPaJi: 图片解码缓存封顶（参照 BiliSail 256 张/64MB，其暂停切后台
+  // 不被杀的重要差异是内存足迹小；Flutter 默认 1000 张/100MB）
+  PaintingBinding.instance.imageCache
+    ..maximumSize = 256
+    ..maximumSizeBytes = 64 * 1024 * 1024;
   MediaKit.ensureInitialized();
   await _initAppPath();
   try {
