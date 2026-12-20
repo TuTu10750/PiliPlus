@@ -144,6 +144,16 @@ mixin HeaderMixin<T extends StatefulWidget> on State<T> {
           setOptions();
         }
 
+        void updateDanmakuOffsetY(double val) {
+          DanmakuOptions.danmakuOffsetY.value = val.roundToDouble();
+          setState(() {});
+        }
+
+        void updateDanmakuMaxCount(double val) {
+          DanmakuOptions.danmakuMaxCount = val.round();
+          setState(() {});
+        }
+
         void updateDanmakuWeight(double val) {
           DanmakuOptions.danmakuWeight = val.toInt();
           setState(() {});
@@ -293,6 +303,51 @@ mixin HeaderMixin<T extends StatefulWidget> on State<T> {
                         divisions: 9,
                         label: '${DanmakuOptions.danmakuShowArea * 100}%',
                         onChanged: updateShowArea,
+                      ),
+                    ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          '弹幕位置 ${DanmakuOptions.danmakuOffsetY.value > 0 ? '下移' : DanmakuOptions.danmakuOffsetY.value < 0 ? '上移' : ''} ${DanmakuOptions.danmakuOffsetY.value.abs().toStringAsFixed(0)}px',
+                        ),
+                        resetBtn(theme, '0px', () => updateDanmakuOffsetY(0)),
+                      ],
+                    ),
+                    Padding(
+                      padding: sliderPadding,
+                      child: Slider(
+                        min: -200,
+                        max: 200,
+                        value: DanmakuOptions.danmakuOffsetY.value,
+                        divisions: 80,
+                        label:
+                            '${DanmakuOptions.danmakuOffsetY.value.toStringAsFixed(0)}px',
+                        onChanged: updateDanmakuOffsetY,
+                      ),
+                    ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          DanmakuOptions.danmakuMaxCount <= 0
+                              ? '弹幕量 不限'
+                              : '弹幕量 同屏≤${DanmakuOptions.danmakuMaxCount}条',
+                        ),
+                        resetBtn(theme, '不限', () => updateDanmakuMaxCount(0)),
+                      ],
+                    ),
+                    Padding(
+                      padding: sliderPadding,
+                      child: Slider(
+                        min: 0,
+                        max: 300,
+                        value: DanmakuOptions.danmakuMaxCount.toDouble(),
+                        divisions: 30,
+                        label: DanmakuOptions.danmakuMaxCount <= 0
+                            ? '不限'
+                            : '${DanmakuOptions.danmakuMaxCount}',
+                        onChanged: updateDanmakuMaxCount,
                       ),
                     ),
                     Row(

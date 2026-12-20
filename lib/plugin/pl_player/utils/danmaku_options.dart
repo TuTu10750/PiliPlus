@@ -3,6 +3,7 @@ import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:canvas_danmaku/canvas_danmaku.dart';
+import 'package:flutter/foundation.dart' show ValueNotifier;
 
 abstract final class DanmakuOptions {
   static final Set<int> blockTypes = Pref.danmakuBlockType;
@@ -20,6 +21,33 @@ abstract final class DanmakuOptions {
   static bool danmakuStatic2Scroll = Pref.danmakuStatic2Scroll;
   static bool danmakuMassiveMode = Pref.danmakuMassiveMode;
   static double danmakuLineHeight = Pref.danmakuLineHeight;
+
+  /// PaJiPaJi: 弹幕整体上下偏移 px（负上移/正下移），ValueNotifier 供弹幕层实时跟随
+  static final ValueNotifier<double> danmakuOffsetY = ValueNotifier(
+    Pref.danmakuOffsetY,
+  );
+
+  /// PaJiPaJi: 同屏弹幕上限，0 = 不限（默认保持现状）
+  static int danmakuMaxCount = Pref.danmakuMaxCount;
+
+  static final List<int> _feedTimestamps = [];
+
+  /// PaJiPaJi 弹幕量闸门：同屏上限 + 每秒喂入上限（上限/6，参照 BiliSail 120/20）。
+  /// 同屏数按弹幕时长窗口估算（canvas_danmaku 无同屏计数 API）。
+  /// 返回 false 时调用方丢弃该条弹幕（直播聊天列表不受影响）。
+  static bool allowDanmaku() {
+    final max = danmakuMaxCount;
+    if (max <= 0) return true;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final windowMs = (danmakuDuration * 1000).round().clamp(1000, 30000);
+    _feedTimestamps.removeWhere((t) => now - t > windowMs);
+    final perSecond = (max / 6).ceil().clamp(1, 100);
+    final lastSecond = _feedTimestamps.where((t) => now - t < 1000).length;
+    if (lastSecond >= perSecond) return false;
+    if (_feedTimestamps.length >= max) return false;
+    _feedTimestamps.add(now);
+    return true;
+  }
 
   static bool get sameFontScale => danmakuFontScale == danmakuFontScaleFS;
 
@@ -62,6 +90,8 @@ abstract final class DanmakuOptions {
       SettingBoxKey.danmakuFixedV: danmakuFixedV,
       SettingBoxKey.danmakuWeight: danmakuWeight,
       SettingBoxKey.danmakuOpacity: danmakuOpacity,
+      SettingBoxKey.danmakuOffsetY: danmakuOffsetY.value,
+      SettingBoxKey.danmakuMaxCount: danmakuMaxCount,
     });
   }
 }

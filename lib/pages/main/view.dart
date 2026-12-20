@@ -16,6 +16,7 @@ import 'package:PiliPlus/utils/desktop/window_controller.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/mobile_observer.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
+import 'package:PiliPlus/utils/play_session.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -53,6 +54,10 @@ class _MainAppState extends PopScopeState<MainApp>
     if (!Platform.isMacOS) {
       PiliScheme.init();
     }
+    // PaJiPaJi: 冷启动恢复上次播放（被杀无感恢复，暂停态不自动出声）
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      PlaySession.restoreIfNeeded();
+    });
   }
 
   @override
@@ -94,6 +99,11 @@ class _MainAppState extends PopScopeState<MainApp>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) {
+      // PaJiPaJi 切后台轻量化：清图片缓存降内存足迹，降低被杀概率
+      PaintingBinding.instance.imageCache.clear();
+      PaintingBinding.instance.imageCache.clearLiveImages();
+    }
     if (state == AppLifecycleState.resumed) {
       _mainController
         ..checkUnreadDynamic()

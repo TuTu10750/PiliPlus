@@ -227,7 +227,13 @@ abstract final class SettingBoxKey {
       danmakuStatic2Scroll = 'danmakuStatic2Scroll',
       danmakuLineHeight = 'danmakuLineHeight',
       danmakuStrokeWidth = 'strokeWidth',
-      danmakuFontWeight = 'fontWeight';
+      danmakuFontWeight = 'fontWeight',
+      danmakuOffsetY = 'danmakuOffsetY',
+      danmakuMaxCount = 'danmakuMaxCount',
+      videoStretchX = 'videoStretchX',
+      videoStretchY = 'videoStretchY',
+      restoreLastPlay = 'restoreLastPlay',
+      lastPlaySession = 'lastPlaySession';
 
   static const String systemProxyHost = 'systemProxyHost',
       systemProxyPort = 'systemProxyPort';

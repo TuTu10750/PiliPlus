@@ -65,7 +65,9 @@ import 'package:PiliPlus/utils/mobile_observer.dart';
 import 'package:PiliPlus/utils/path_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
+import 'package:PiliPlus/services/service_locator.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
+import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:canvas_danmaku/canvas_danmaku.dart';
 import 'package:collection/collection.dart';
@@ -141,6 +143,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   late final RxBool showRestoreScaleBtn = false.obs;
 
   GestureType? _gestureType;
+  final RxDouble _edgeBackDx = 0.0.obs;
   Offset? _initialFocalPoint;
 
   bool _pauseDueToPauseUponEnteringBackgroundMode = false;
@@ -314,6 +317,11 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     if (Platform.isIOS && IOSPipHelper.isActive) return;
     if (!plPlayerController.continuePlayInBackground.value) {
       if (const <AppLifecycleState>[.paused, .detached].contains(state)) {
+        // PaJiPaJi: 暂停切后台释放音频会话，不占用原生音频、不压低
+        // 其他 App 音量（爸爸否决后台音频保活：会占用 iPhone 音频变小声）
+        if (!plPlayerController.playerStatus.isPlaying) {
+          audioSessionHandler?.setActive(false);
+        }
         final player = plPlayerController.videoPlayerController;
         if (player != null && player.state.playing) {
           _pauseDueToPauseUponEnteringBackgroundMode = true;
@@ -957,6 +965,19 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
       final dx = cumulativeDelta.dx.abs();
       final dy = cumulativeDelta.dy.abs();
 
+      // PaJiPaJi: 全屏左边缘右滑退出全屏。根因：此前无此手势，横滑全被
+      // 进度占用、左区竖滑是亮度，边缘滑只能调进度/亮度回不去。
+      // 边缘 36px 起手 + 横向为主时优先于进度/亮度；锁定态不触发。
+      if (isFullScreen &&
+          !plPlayerController.controlsLock.value &&
+          _initialFocalPoint!.dx <= 36 &&
+          cumulativeDelta.dx > 8 &&
+          cumulativeDelta.dx > dy) {
+        _gestureType = .edge_back;
+        _edgeBackDx.value = cumulativeDelta.dx;
+        return;
+      }
+
       if (dx > 3 * dy) {
         final size = this.size;
         _topDy = size.height * _kDismissGestureHRatio;
@@ -1001,7 +1022,10 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
 
     Offset delta = details.focalPointDelta;
 
-    if (_gestureType == .horizontal) {
+    if (_gestureType == .edge_back) {
+      final totalDx = details.localFocalPoint.dx - _initialFocalPoint!.dx;
+      _edgeBackDx.value = totalDx.clamp(0.0, 240.0);
+    } else if (_gestureType == .horizontal) {
       // live模式下禁用
       if (plPlayerController.isLive) return;
 
@@ -1089,7 +1113,15 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   }
 
   void _onPanEnd(ScaleEndDetails details) {
-    if (_gestureType == .horizontal) {
+    if (_gestureType == .edge_back) {
+      // 位移≥60px 或右滑速度够快才退出，滑一半松手回弹不误退
+      final velocity = details.velocity.pixelsPerSecond.dx;
+      if (_edgeBackDx.value >= 60 || velocity > 700) {
+        feedBack();
+        plPlayerController.triggerFullScreen(status: false);
+      }
+      _edgeBackDx.value = 0;
+    } else if (_gestureType == .horizontal) {
       _onHorizontalDragEnd();
     }
     _initialFocalPoint = null;
@@ -1973,7 +2005,10 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
 
   Widget get _videoWidget {
     return Obx(
-      () => MouseInteractiveViewer(
+      () => Transform.translate(
+        // PaJiPaJi: 左边缘返回跟手（0.3 倍位移，松手回弹）
+        offset: Offset(_edgeBackDx.value * 0.3, 0),
+        child: MouseInteractiveViewer(
         scaleEnabled: !plPlayerController.controlsLock.value,
         pointerSignalFallback: plPlayerController.enableScrollVolume
             ? _onPointerSignal
@@ -2002,7 +2037,14 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
           child: Obx(
             () {
               final videoFit = plPlayerController.videoFit.value;
-              return Transform.flip(
+              return Transform(
+                alignment: Alignment.center,
+                transform: Matrix4.diagonal3Values(
+                  plPlayerController.videoStretchX.value,
+                  plPlayerController.videoStretchY.value,
+                  1,
+                ),
+                child: Transform.flip(
                 flipX: plPlayerController.flipX.value,
                 flipY: plPlayerController.flipY.value,
                 child: FittedBox(
@@ -2013,9 +2055,11 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                     aspectRatio: videoFit.aspectRatio,
                   ),
                 ),
+                ),
               );
             },
           ),
+        ),
         ),
       ),
     );

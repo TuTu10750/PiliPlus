@@ -64,7 +64,9 @@ mixin _LiveDMStreamMixin
     _trimDm();
 
     if (plPlayerController.showDanmaku) {
-      if (item != null && plPlayerController.enableShowLiveDanmaku.value) {
+      if (item != null &&
+          plPlayerController.enableShowLiveDanmaku.value &&
+          DanmakuOptions.allowDanmaku()) {
         danmakuController?.addDanmaku(item);
       }
       if (autoScroll && !disableAutoScroll.value) {

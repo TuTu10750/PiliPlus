@@ -10,6 +10,7 @@ import 'package:PiliPlus/pages/setting/models/model.dart';
 import 'package:PiliPlus/pages/setting/pages/fullscreen_sc.dart';
 import 'package:PiliPlus/pages/setting/widgets/select_dialog.dart';
 import 'package:PiliPlus/pages/setting/widgets/slider_dialog.dart';
+import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/bottom_progress_behavior.dart';
 import 'package:PiliPlus/plugin/pl_player/models/fullscreen_mode.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_repeat.dart';
@@ -361,6 +362,42 @@ List<SettingsModel> get playSettings => [
       setKey: SettingBoxKey.pipDownscale,
       defaultVal: true,
     ),
+  NormalModel(
+    title: '画面横向拉伸',
+    leading: const Icon(Icons.swap_horiz_outlined),
+    getSubtitle: () =>
+        '当前:「×${Pref.videoStretchX.toStringAsFixed(2)}」叠加在画面比例之上',
+    onTap: (context, setState) =>
+        _showStretchDialog(context, setState, isX: true),
+  ),
+  NormalModel(
+    title: '画面纵向拉伸',
+    leading: const Icon(Icons.swap_vert_outlined),
+    getSubtitle: () =>
+        '当前:「×${Pref.videoStretchY.toStringAsFixed(2)}」叠加在画面比例之上',
+    onTap: (context, setState) =>
+        _showStretchDialog(context, setState, isX: false),
+  ),
+  NormalModel(
+    title: '重置画面拉伸',
+    leading: const Icon(Icons.aspect_ratio_outlined),
+    subtitle: '横向与纵向都恢复 ×1.00',
+    onTap: (context, setState) async {
+      PlPlayerController.instance?.setVideoStretch(x: 1.0, y: 1.0);
+      await GStorage.setting.putAll({
+        SettingBoxKey.videoStretchX: 1.0,
+        SettingBoxKey.videoStretchY: 1.0,
+      });
+      setState();
+    },
+  ),
+  const SwitchModel(
+    title: '后台恢复上次播放',
+    subtitle: '被系统杀掉后冷启动自动回到原视频原进度（暂停态，不自动出声）',
+    leading: Icon(Icons.restore_outlined),
+    setKey: SettingBoxKey.restoreLastPlay,
+    defaultVal: true,
+  ),
   // PiP on iOS only shows the video frames, without danmaku.
   if (Platform.isAndroid)
     const SwitchModel(
@@ -468,6 +505,37 @@ Future<void> _showFullScreenModeDialog(
   );
   if (res != null) {
     await GStorage.setting.put(SettingBoxKey.fullScreenMode, res.index);
+    setState();
+  }
+}
+
+Future<void> _showStretchDialog(
+  BuildContext context,
+  VoidCallback setState, {
+  required bool isX,
+}) async {
+  final res = await showDialog<double>(
+    context: context,
+    builder: (context) => SliderDialog(
+      title: Text(isX ? '画面横向拉伸' : '画面纵向拉伸'),
+      min: 0.5,
+      max: 2.0,
+      divisions: 30,
+      precise: 2,
+      value: isX ? Pref.videoStretchX : Pref.videoStretchY,
+      suffix: '×',
+    ),
+  );
+  if (res != null) {
+    final v = res.clamp(0.5, 2.0);
+    PlPlayerController.instance?.setVideoStretch(
+      x: isX ? v : null,
+      y: isX ? null : v,
+    );
+    await GStorage.setting.put(
+      isX ? SettingBoxKey.videoStretchX : SettingBoxKey.videoStretchY,
+      v,
+    );
     setState();
   }
 }

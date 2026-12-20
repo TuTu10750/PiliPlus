@@ -140,6 +140,21 @@ class PlPlayerController
 
   final Rx<VideoFitType> videoFit = Rx(.contain);
 
+  /// PaJiPaJi: 画面宽/高拉伸比例（叠加在画面比例之上，只作用于视频层）
+  final RxDouble videoStretchX = Pref.videoStretchX.obs;
+  final RxDouble videoStretchY = Pref.videoStretchY.obs;
+
+  void setVideoStretch({double? x, double? y}) {
+    if (x != null) {
+      videoStretchX.value = x.clamp(0.5, 2.0);
+      setting.put(SettingBoxKey.videoStretchX, videoStretchX.value);
+    }
+    if (y != null) {
+      videoStretchY.value = y.clamp(0.5, 2.0);
+      setting.put(SettingBoxKey.videoStretchY, videoStretchY.value);
+    }
+  }
+
   late final RxBool continuePlayInBackground =
       Pref.continuePlayInBackground.obs;
 

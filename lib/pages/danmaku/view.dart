@@ -117,6 +117,7 @@ class _PlDanmakuState extends State<PlDanmaku> {
       final blockColorful = DanmakuOptions.blockColorful;
       final danmakuWeight = DanmakuOptions.danmakuWeight;
       for (DanmakuElem e in currentDanmakuList) {
+        if (!DanmakuOptions.allowDanmaku()) continue;
         if (e.weight < danmakuWeight) continue;
         if (e.mode == 7) {
           try {
@@ -174,11 +175,16 @@ class _PlDanmakuState extends State<PlDanmaku> {
       notFullscreen: widget.notFullscreen,
       speed: playerController.playbackSpeed,
     );
-    return DanmakuScreen<DanmakuExtra>(
-      createdController: (e) {
-        playerController.danmakuController = _controller = e;
-      },
-      option: option,
+    return ValueListenableBuilder<double>(
+      valueListenable: DanmakuOptions.danmakuOffsetY,
+      builder: (context, offsetY, child) =>
+          Transform.translate(offset: Offset(0, offsetY), child: child),
+      child: DanmakuScreen<DanmakuExtra>(
+        createdController: (e) {
+          playerController.danmakuController = _controller = e;
+        },
+        option: option,
+      ),
     );
   }
 }

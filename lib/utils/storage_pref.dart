@@ -820,6 +820,27 @@ abstract final class Pref {
   static double get danmakuOpacity =>
       _setting.get(SettingBoxKey.danmakuOpacity, defaultValue: 1.0);
 
+  /// PaJiPaJi: 弹幕整体上下偏移 px，负上移正下移，默认 0 不改变现有体验
+  static double get danmakuOffsetY =>
+      _setting.get(SettingBoxKey.danmakuOffsetY, defaultValue: 0.0);
+
+  /// PaJiPaJi: 同屏弹幕上限，0 = 不限（默认，保持现状）
+  static int get danmakuMaxCount =>
+      _setting.get(SettingBoxKey.danmakuMaxCount, defaultValue: 0);
+
+  /// PaJiPaJi: 画面宽/高拉伸比例，默认 1.0
+  static double get videoStretchX =>
+      _setting.get(SettingBoxKey.videoStretchX, defaultValue: 1.0);
+  static double get videoStretchY =>
+      _setting.get(SettingBoxKey.videoStretchY, defaultValue: 1.0);
+
+  /// PaJiPaJi: 冷启动恢复上次播放（LiveContainer 被杀无感恢复），默认开
+  static bool get restoreLastPlay =>
+      _setting.get(SettingBoxKey.restoreLastPlay, defaultValue: true);
+
+  static Map? get lastPlaySession =>
+      _setting.get(SettingBoxKey.lastPlaySession);
+
   static double get danmakuFontScale => _setting.get(
     SettingBoxKey.danmakuFontScale,
     defaultValue: PlatformUtils.isMobile ? 1.0 : 1.4,
