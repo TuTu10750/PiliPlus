@@ -2051,6 +2051,9 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                   fit: videoFit.boxFit,
                   alignment: widget.alignment,
                   child: simpleVideo(
+                    // PaJiPaJi: 按 cid 重建纹理 widget，切流主动刷新
+                    // 视频纹理，不等挂后台回前台才重绘（黑屏有声根因之一）
+                    key: ValueKey(plPlayerController.currentCid.value),
                     controller: plPlayerController.videoController!,
                     aspectRatio: videoFit.aspectRatio,
                   ),

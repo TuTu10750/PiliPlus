@@ -94,6 +94,7 @@ class PlPlayerController
   final RxBool isSeeking = false.obs;
 
   final RxInt position = RxInt(0);
+  final RxInt currentCid = RxInt(0);
   final RxInt seekPosition = RxInt(0);
   int get progress =>
       isSeeking.value && hoverDx == null ? seekPosition.value : position.value;
@@ -887,6 +888,7 @@ class PlPlayerController
       _aid = aid;
       _bvid = bvid;
       this.cid = cid;
+      currentCid.value = cid ?? 0;
       _epid = epid;
       _seasonId = seasonId;
       _pgcType = pgcType;

@@ -1295,6 +1295,12 @@ class VideoDetailController extends GetxController
 
     playedTime = null;
     defaultST = null;
+    // PaJiPaJi 切集立即归零进度/时长/缓冲，新视频没历史就从 0 播，
+    // 不沿用上一视频进度（历史续播只按新视频 data.lastPlayTime）
+    plPlayerController
+      ..position.value = 0
+      ..buffered.value = 0
+      ..duration.value = 0;
     videoUrl = null;
     audioUrl = null;
 
