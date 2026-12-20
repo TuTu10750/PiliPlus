@@ -271,6 +271,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
           case PlayRepeat.listOrder:
           case PlayRepeat.listCycle:
           case PlayRepeat.autoPlayRelated:
+          case PlayRepeat.shuffle:
             exitFlag = !introController.nextPlay();
           case PlayRepeat.pause:
         }

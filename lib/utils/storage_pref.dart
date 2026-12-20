@@ -223,9 +223,11 @@ abstract final class Pref {
   static int get sliderDuration =>
       _setting.get(SettingBoxKey.sliderDuration, defaultValue: 90);
 
+  // PaJiPaJi 治发热：WiFi 默认画质上限 8K -> 4K（仅新装默认值，
+  // 老用户存量不覆盖，设置里仍可调回 8K）。
   static int get defaultVideoQa => _setting.get(
     SettingBoxKey.defaultVideoQa,
-    defaultValue: VideoQuality.super8k.code,
+    defaultValue: VideoQuality.super4K.code,
   );
 
   static int get defaultVideoQaCellular => _setting.get(
@@ -685,8 +687,14 @@ abstract final class Pref {
   static bool get autoPlayEnable =>
       _setting.get(SettingBoxKey.autoPlayEnable, defaultValue: false);
 
+  // PaJiPaJi 治发热：Android 画中画默认不加载弹幕（仅新装默认值）。
   static bool get pipNoDanmaku =>
-      _setting.get(SettingBoxKey.pipNoDanmaku, defaultValue: false);
+      _setting.get(SettingBoxKey.pipNoDanmaku, defaultValue: true);
+
+  /// PaJiPaJi 治发热：画中画降档省电（vf 源降档 + 停超分 + 直播停弹幕
+  /// 解析），默认开，可在播放器设置里关。
+  static bool get pipDownscale =>
+      _setting.get(SettingBoxKey.pipDownscale, defaultValue: true);
 
   static bool get enableVerticalExpand =>
       _setting.get(SettingBoxKey.enableVerticalExpand, defaultValue: false);

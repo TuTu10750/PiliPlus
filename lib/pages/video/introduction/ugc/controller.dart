@@ -620,6 +620,9 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
     }
   }
 
+  // PaJiPaJi 随机连播队列（以 cid 为标识）
+  final _shuffleQueue = ShuffleQueue<int>();
+
   /// 播放上一个
   @override
   bool prevPlay({bool skipPart = false}) {
@@ -639,6 +642,18 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
 
     final targetCid = skipPart ? seasonCid : this.cid.rawValue;
     final currIndex = episodes.indexWhere((e) => e.cid == targetCid);
+
+    // PaJiPaJi 随机模式：沿洗牌序回退
+    if (videoDetailCtr.plPlayerController.playRepeat == PlayRepeat.shuffle &&
+        targetCid != null) {
+      final prevCid = _shuffleQueue.prev(
+        [for (final e in episodes) ?e.cid],
+        targetCid,
+      );
+      if (prevCid == null) return false;
+      onChangeEpisode(episodes.firstWhere((e) => e.cid == prevCid));
+      return true;
+    }
 
     int prevIndex = currIndex - 1;
     final playRepeat = videoDetailCtr.plPlayerController.playRepeat;
@@ -697,7 +712,8 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
           videoDetailCtr.plPlayerController.playRepeat;
 
       if (episodes.isEmpty) {
-        if (playRepeat == PlayRepeat.listCycle) {
+        if (playRepeat == PlayRepeat.listCycle ||
+            playRepeat == PlayRepeat.shuffle) {
           videoDetailCtr.plPlayerController.play(repeat: true);
           return true;
         }
@@ -710,6 +726,30 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
 
       final targetCid = skipPart ? seasonCid : this.cid.rawValue;
       final currIndex = episodes.indexWhere((e) => e.cid == targetCid);
+
+      // PaJiPaJi 随机模式：按洗牌序取下一首
+      if (playRepeat == PlayRepeat.shuffle && targetCid != null) {
+        final cids = [for (final e in episodes) ?e.cid];
+        if (cids.length <= 1) {
+          if (isPart &&
+              !skipPart &&
+              (videoDetailCtr.isPlayAll || videoDetail.ugcSeason != null)) {
+            return nextPlay(skipPart: true);
+          }
+          videoDetailCtr.plPlayerController.play(repeat: true);
+          return true;
+        }
+        // 播放全部接近洗牌队尾时预取下一页，新项由队列同步追加
+        if (!isPart &&
+            videoDetailCtr.isPlayAll &&
+            _shuffleQueue.remainingAfter(targetCid) <= 2) {
+          videoDetailCtr.getMediaList();
+        }
+        final nextCid = _shuffleQueue.next(cids, targetCid);
+        if (nextCid == null) return false;
+        onChangeEpisode(episodes.firstWhere((e) => e.cid == nextCid));
+        return true;
+      }
 
       int nextIndex = currIndex + 1;
 

@@ -1294,5 +1294,6 @@ extension on PlayRepeat {
     .singleCycle => Icons.play_circle_outline_rounded,
     .listCycle => Icons.sync_rounded,
     .autoPlayRelated => throw UnimplementedError(),
+    .shuffle => Icons.shuffle_rounded,
   };
 }

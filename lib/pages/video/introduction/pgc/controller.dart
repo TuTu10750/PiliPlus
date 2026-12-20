@@ -368,9 +368,22 @@ class PgcIntroController extends CommonIntroController {
     }
   }
 
+  // PaJiPaJi 随机连播队列（以 cid 为标识）
+  final _shuffleQueue = ShuffleQueue<int>();
+
   @override
   bool prevPlay() {
     final episodes = this.episodes;
+    // PaJiPaJi 随机模式：沿洗牌序回退
+    if (videoDetailCtr.plPlayerController.playRepeat == PlayRepeat.shuffle) {
+      final prevCid = _shuffleQueue.prev(
+        [for (final e in episodes) ?e.cid],
+        videoDetailCtr.cid.value,
+      );
+      if (prevCid == null) return false;
+      onChangeEpisode(episodes.firstWhere((e) => e.cid == prevCid));
+      return true;
+    }
     int currentIndex = episodes.indexWhere(
       (e) => e.cid == videoDetailCtr.cid.value,
     );
@@ -394,6 +407,20 @@ class PgcIntroController extends CommonIntroController {
       final episodes = this.episodes;
 
       PlayRepeat playRepeat = videoDetailCtr.plPlayerController.playRepeat;
+
+      // PaJiPaJi 随机模式：按洗牌序取下一首；单集时重播（同列表循环）
+      if (playRepeat == PlayRepeat.shuffle) {
+        final nextCid = _shuffleQueue.next(
+          [for (final e in episodes) ?e.cid],
+          videoDetailCtr.cid.value,
+        );
+        if (nextCid == null) {
+          videoDetailCtr.plPlayerController.play(repeat: true);
+          return true;
+        }
+        onChangeEpisode(episodes.firstWhere((e) => e.cid == nextCid));
+        return true;
+      }
 
       int currentIndex = episodes.indexWhere(
         (e) => e.cid == videoDetailCtr.cid.value,

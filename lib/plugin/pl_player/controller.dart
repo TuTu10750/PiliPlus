@@ -1,4 +1,4 @@
-import 'dart:async' show StreamSubscription, Timer;
+import 'dart:async' show StreamSubscription, Timer, unawaited;
 import 'dart:convert' show ascii, utf8;
 import 'dart:io' show Platform;
 import 'dart:math' show max, min;
@@ -45,6 +45,7 @@ import 'package:PiliPlus/utils/feed_back.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
 import 'package:PiliPlus/utils/ios/pip_helper.dart';
+import 'package:PiliPlus/utils/mobile_observer.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/path_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
@@ -58,6 +59,8 @@ import 'package:easy_debounce/easy_throttle.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/services.dart'
     show DeviceOrientation, HapticFeedback, KeyDownEvent;
+import 'package:flutter/widgets.dart'
+    show AppLifecycleState, WidgetsBindingObserver;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:flutter_volume_controller/flutter_volume_controller.dart';
 import 'package:get/get.dart';
@@ -75,7 +78,8 @@ import 'package:window_manager/window_manager.dart';
 typedef PlayCallback = Future<void>? Function();
 typedef PlayOwner = ({String tag, Type? type});
 
-class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
+class PlPlayerController
+    with WidgetsBindingObserver, BlockConfigMixin, AudioNormalizationMixin {
   Player? _videoPlayerController;
   VideoController? _videoController;
 
@@ -372,6 +376,17 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         }
         return;
       }
+      if (Platform.isAndroid && !autoEnter) {
+        // Android 无 PiP 状态回调：手动进入先降档，退出靠生命周期/进度
+        // 对账恢复（见 _syncAndroidPipHeatSaving）。autoEnter 只是武装
+        // 自动进入，前台播放时不能降档。
+        _androidPipEnterPendingSinceMs =
+            DateTime.now().millisecondsSinceEpoch;
+        _applyPipHeatSaving();
+        if (!_pipHeatSavingApplied) {
+          _androidPipEnterPendingSinceMs = 0;
+        }
+      }
       PageUtils.enterPip(
         autoEnter: autoEnter,
         width: state.width == 0 ? width : state.width,
@@ -389,6 +404,119 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       } else {
         PiliAndroidHelper.disableAutoEnterPip();
       }
+    }
+  }
+
+  // PaJiPaJi 治发热：画中画降档省电。进 PiP 时 mpv vf 源降档（长边
+  // 960）+ 停超分 shader + 停弹幕 Ticker，直播弹幕解析由
+  // isPipHeatSaving 门控（dm_stream）；退出全部恢复。开关
+  // Pref.pipDownscale 默认开。iOS 由 IOSPipHelper 的 onStateChanged
+  // 驱动（armed 不触发）；Android 无回调，手动进入先降档、自动进入
+  // 靠生命周期/进度对账 isPipMode。
+  bool _pipHeatSavingApplied = false;
+  String? _vfBeforePip;
+  bool _shaderSuspendedForPip = false;
+  int _androidPipEnterPendingSinceMs = 0;
+  int _lastAndroidPipSyncMs = 0;
+
+  bool get isPipHeatSaving => _pipHeatSavingApplied;
+
+  void onPipActiveChanged(bool active) {
+    if (active) {
+      _applyPipHeatSaving();
+    } else {
+      _restorePipHeatSaving();
+    }
+  }
+
+  void _applyPipHeatSaving() {
+    if (_pipHeatSavingApplied || !Pref.pipDownscale) return;
+    final player = _videoPlayerController;
+    if (player == null) return;
+    _pipHeatSavingApplied = true;
+    try {
+      _vfBeforePip = player.getProperty('vf');
+    } catch (_) {
+      _vfBeforePip = null;
+    }
+    try {
+      final state = player.state;
+      final w = state.width == 0 ? (width ?? 0) : state.width;
+      final h = state.height == 0 ? (height ?? 0) : state.height;
+      // 长边封顶 960：横屏 scale=w=960:h=-2，竖屏对称，避免把小尺寸
+      // 源放大；长边已 <=960 不动。尺寸未知时按横屏兜底。
+      if (w > 960 && w >= h) {
+        player.setProperty('vf', 'scale=w=960:h=-2');
+      } else if (h > 960) {
+        player.setProperty('vf', 'scale=w=-2:h=960');
+      } else if (w == 0 || h == 0) {
+        player.setProperty('vf', 'scale=w=960:h=-2');
+      }
+    } catch (e) {
+      // vf 不可用（如内置 libmpv 未编 lavfi scale）时不崩，靠设置开关
+      // 关闭本功能；退出时仍会清除 vf 恢复。
+      if (kDebugMode) debugPrint('pip vf downscale failed: $e');
+    }
+    if (superResolutionType.value != SuperResolutionType.disable) {
+      _shaderSuspendedForPip = true;
+      // 直接清 glsl-shaders，不走 setShader(disable)：那会把用户存量
+      // 超分档位改成关闭。退出时 setShader() 按当前档位恢复。
+      unawaited(
+        player
+            .command(const ['change-list', 'glsl-shaders', 'clr', ''])
+            .onError((_, _) {}),
+      );
+    }
+    danmakuController?.pause();
+  }
+
+  void _restorePipHeatSaving() {
+    if (!_pipHeatSavingApplied) return;
+    _pipHeatSavingApplied = false;
+    _androidPipEnterPendingSinceMs = 0;
+    final player = _videoPlayerController;
+    if (player != null) {
+      try {
+        player.setProperty('vf', _vfBeforePip ?? '');
+      } catch (_) {}
+      if (_shaderSuspendedForPip) {
+        _shaderSuspendedForPip = false;
+        unawaited(setShader().onError((_, _) {}));
+      }
+    } else {
+      _shaderSuspendedForPip = false;
+    }
+    _vfBeforePip = null;
+    if (playerStatus.isPlaying) {
+      danmakuController?.resume();
+    }
+  }
+
+  void _syncAndroidPipHeatSaving({bool force = false}) {
+    if (!Platform.isAndroid) return;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    if (!force && nowMs - _lastAndroidPipSyncMs < 500) return;
+    _lastAndroidPipSyncMs = nowMs;
+    if (AndroidHelper.isPipMode) {
+      _androidPipEnterPendingSinceMs = 0;
+      _applyPipHeatSaving();
+    } else if (_pipHeatSavingApplied &&
+        (_androidPipEnterPendingSinceMs == 0 ||
+            nowMs - _androidPipEnterPendingSinceMs > 3000)) {
+      // 已退出 PiP，或手动进入 3 秒仍未进 PiP（进入失败）时恢复。
+      _restorePipHeatSaving();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!Platform.isAndroid) return;
+    if (state == AppLifecycleState.resumed) {
+      if (!AndroidHelper.isPipMode) {
+        _restorePipHeatSaving();
+      }
+    } else {
+      _syncAndroidPipHeatSaving(force: true);
     }
   }
 
@@ -655,6 +783,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   // 添加一个私有构造函数
   PlPlayerController._() {
+    addObserverMobile(this);
     if (PlatformUtils.isMobile && !DeviceUtils.isChromeOS) {
       _orientationListener = NativeDeviceOrientationPlatform.instance
           .onOrientationChanged(
@@ -917,7 +1046,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         return;
       }
       _videoPlayerController = player;
-      if (isAnim && superResolutionType.value != .disable) {
+      if (isAnim &&
+          superResolutionType.value != .disable &&
+          !_pipHeatSavingApplied) {
         await setShader();
       }
     }
@@ -1080,6 +1211,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
       /// position
       stream.position.listen((Duration position) {
+        _syncAndroidPipHeatSaving();
         final posInSeconds = position.inSeconds;
 
         if (posInSeconds != this.position.value) {
@@ -1661,6 +1793,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
     danmakuController = null;
     _stopOrientationListener();
+    removeObserverMobile(this);
+    _restorePipHeatSaving();
     _disableAutoEnterPip();
     setPlayCallBack(null);
     dmState.clear();

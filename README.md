@@ -1,3 +1,18 @@
+> ## PaJiPaJi（本仓库说明）
+>
+> PaJiPaJi 是基于 [PiliPlus](https://github.com/bggRGjQaUbCoE/PiliPlus) 的二次开发版本，
+> 目标是把 [BiliSail（哔帆）](https://github.com/CKopoer/BiliSail) 的差异化功能逐步整合进来，
+> 重复功能保留 PiliPlus 的实现，PiliPlus 原有功能不删减。
+>
+> - 许可证：GPL-3.0，与上游一致；保留 PiliPlus 及各上游的版权与许可声明，修改之处见提交记录与 [docs/ROADMAP.md](docs/ROADMAP.md)。
+> - 本批修改：品牌改为 PaJiPaJi（显示名与包名 `com.tutu10750.pajipaji`，Dart 包名与内部通道名未改）、
+>   新增随机连播（播放顺序里选「随机播放」）、iOS CI 在 push 到 main 时自动构建并发布未签名 IPA。
+> - 整合进度以 [docs/ROADMAP.md](docs/ROADMAP.md) 为准，未完成项不声称已整合。
+> - 本仓库完工后将由 `TuTu10750/PiliPlus` 改名为 `PaJiPaJi`。
+> - 与哔哩哔哩官方无关，品牌与图标避开官方标识；仅供学习交流。
+>
+> 以下为上游 PiliPlus 的原始 README，未作删改。
+
 <div align="center">
     <img width="200" height="200" src="assets/images/logo/logo.png">
 </div>

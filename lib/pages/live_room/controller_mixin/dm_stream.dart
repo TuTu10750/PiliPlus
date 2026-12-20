@@ -83,6 +83,10 @@ mixin _LiveDMStreamMixin
       // logger.i(' 原始弹幕消息 ======> ${jsonEncode(obj)}');
       switch (obj['cmd']) {
         case 'DANMU_MSG':
+          // PaJiPaJi 治发热：PiP 降档省电期间丢弃弹幕，不解析/不入列/不渲染。
+          // 心跳在 tcp 层独立保活不受影响；注：DANMU_MSG 的 JSON 本身已在
+          // tcp/live.dart 解码，这里省的是后续 extra 解析、入列与渲染开销。
+          if (plPlayerController.isPipHeatSaving) return;
           final info = obj['info'];
           final first = info[0];
           final content = first[15];

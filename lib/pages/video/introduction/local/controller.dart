@@ -3,6 +3,7 @@ import 'package:PiliPlus/models_new/video/video_detail/episode.dart';
 import 'package:PiliPlus/models_new/video/video_detail/stat_detail.dart';
 import 'package:PiliPlus/pages/common/common_intro_controller.dart';
 import 'package:PiliPlus/pages/download/download/controller.dart';
+import 'package:PiliPlus/plugin/pl_player/models/play_repeat.dart';
 import 'package:PiliPlus/services/service_locator.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/scroll_offset_helper.dart';
@@ -66,8 +67,27 @@ class LocalIntroController extends CommonIntroController {
   final index = (-1).obs;
   late final RxList<BiliDownloadEntryInfo> list;
 
+  // PaJiPaJi 随机连播队列（以下标为标识）
+  final _shuffleQueue = ShuffleQueue<int>();
+
   @override
   bool nextPlay({bool manual = true}) {
+    // PaJiPaJi 随机模式：按洗牌序取下一首；单集时重播（同列表循环）
+    if (videoDetailCtr.plPlayerController.playRepeat == PlayRepeat.shuffle) {
+      final nextIndex = _shuffleQueue.next(
+        [for (int i = 0; i < list.length; i++) i],
+        index.value,
+      );
+      if (nextIndex == null) {
+        final playCtr = videoDetailCtr.plPlayerController;
+        if (playCtr.videoPlayerController case final ctr?) {
+          ctr.seek(Duration.zero).whenComplete(ctr.play);
+        }
+        return true;
+      }
+      playIndex(nextIndex);
+      return true;
+    }
     final next = index.value + 1;
     if (next < list.length) {
       playIndex(next);
@@ -90,6 +110,16 @@ class LocalIntroController extends CommonIntroController {
 
   @override
   bool prevPlay() {
+    // PaJiPaJi 随机模式：沿洗牌序回退
+    if (videoDetailCtr.plPlayerController.playRepeat == PlayRepeat.shuffle) {
+      final prevIndex = _shuffleQueue.prev(
+        [for (int i = 0; i < list.length; i++) i],
+        index.value,
+      );
+      if (prevIndex == null) return false;
+      playIndex(prevIndex);
+      return true;
+    }
     final prev = index.value - 1;
     if (prev >= 0) {
       playIndex(prev);

@@ -350,6 +350,17 @@ List<SettingsModel> get playSettings => [
             }
           : null,
     ),
+  if ((Platform.isAndroid && PiliAndroidHelper.isPipAvailable) ||
+      (Platform.isIOS && IOSPipHelper.isAvailable))
+    const SwitchModel(
+      title: '画中画降档省电',
+      subtitle:
+          '小窗播放时把视频源降到长边960、暂停超分辨率、直播暂停弹幕解析，减少发热；'
+          '若小窗黑屏或卡顿可关闭',
+      leading: Icon(Icons.picture_in_picture_outlined),
+      setKey: SettingBoxKey.pipDownscale,
+      defaultVal: true,
+    ),
   // PiP on iOS only shows the video frames, without danmaku.
   if (Platform.isAndroid)
     const SwitchModel(
@@ -357,7 +368,7 @@ List<SettingsModel> get playSettings => [
       subtitle: '当弹幕开关开启时，小窗屏蔽弹幕以获得较好的体验',
       leading: Icon(CustomIcons.dm_off),
       setKey: SettingBoxKey.pipNoDanmaku,
-      defaultVal: false,
+      defaultVal: true,
     ),
   const SwitchModel(
     title: '全屏手势反向',

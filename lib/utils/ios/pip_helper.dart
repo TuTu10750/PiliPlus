@@ -32,6 +32,9 @@ abstract final class IOSPipHelper {
       case 'onStateChanged':
         final args = call.arguments as Map;
         isActive = args['active'] as bool;
+        // PaJiPaJi 治发热：PiP 真正进/出时通知播放器降档/恢复
+        // （armed 自动进入在 willStart 前不会触发这里）。
+        PlPlayerController.instance?.onPipActiveChanged(isActive);
         final isResumed =
             WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
         if (args['error'] != null && isResumed) {

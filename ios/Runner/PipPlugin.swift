@@ -116,9 +116,15 @@ final class PipPlugin: NSObject, FlutterPlugin {
 @available(iOS 15.0, *)
 private final class PipSession: NSObject {
   /// Upper bound of the longest side of the frames sent to PiP.
-  private static let maxDimension = 1920.0
+  /// PaJiPaJi heat fix: 1920 -> 960, the PiP window is only ~900px wide.
+  private static let maxDimension = 960.0
+  /// Frame interval while PiP is active: cap copies at 30fps even for
+  /// 60fps sources (PaJiPaJi heat fix).
+  private static let activeFrameInterval = 1.0 / 30.0
   /// Frame interval used while armed for auto-enter but not yet in PiP.
-  private static let idleFrameInterval = 0.25
+  /// PaJiPaJi heat fix: 0.25s (4fps full-size copies in the foreground)
+  /// -> 1s; one frame is enough to arm auto-enter.
+  private static let idleFrameInterval = 1.0
 
   let textureId: Int64
   var onStop: (() -> Void)?
@@ -321,8 +327,11 @@ private final class PipSession: NSObject {
       return
     }
     let now = CACurrentMediaTime()
-    if !force && !isActive && now - lastFrameTime < Self.idleFrameInterval {
-      return
+    if !force {
+      let interval = isActive ? Self.activeFrameInterval : Self.idleFrameInterval
+      if now - lastFrameTime < interval {
+        return
+      }
     }
     guard let source = texture.copyPixelBuffer()?.takeRetainedValue() else { return }
     lastFrameTime = now
@@ -352,10 +361,12 @@ private final class PipSession: NSObject {
     guard sourceWidth > 0, sourceHeight > 0 else { return nil }
     var scale = min(1, Self.maxDimension / max(sourceWidth, sourceHeight))
     if renderSize.width > 0 && renderSize.height > 0 {
-      // No need for more pixels than the PiP window has.
+      // No need for more pixels than the PiP window has. PaJiPaJi heat
+      // fix: fit (min) instead of cover (max), so neither side exceeds
+      // the window; the layer's resizeAspect handles the rest.
       scale = min(
         scale,
-        max(renderSize.width / sourceWidth, renderSize.height / sourceHeight)
+        min(renderSize.width / sourceWidth, renderSize.height / sourceHeight)
       )
     }
     let size = CGSize(

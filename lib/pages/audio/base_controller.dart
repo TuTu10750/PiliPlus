@@ -265,6 +265,8 @@ mixin BaseAudioController<T>
                 onPlay();
                 break;
               case .listCycle:
+              // PaJiPaJi: 音频页未开放随机态，存量/恢复出该值时按列表循环兜底
+              case .shuffle:
                 if (!playNext()) {
                   if (index != null && index != 0 && playlist != null) {
                     playIndex(0);
