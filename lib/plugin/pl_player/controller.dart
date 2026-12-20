@@ -914,8 +914,18 @@ class PlPlayerController
         return;
       }
 
+      // PaJiPaJi 切集重置：进度/时长/缓冲先归零再按新视频设置，
+      // 避免上一视频 position/duration 串到新 cid（进度条不对）
+      position.value = buffered.value = 0;
       updateDuration(duration ?? _videoPlayerController!.state.duration);
       position.value = buffered.value = seekTo?.inSeconds ?? 0;
+      if (kDebugMode) {
+        debugPrint(
+          'PaJiPaJi switch bvid=$bvid cid=$cid seek=${seekTo?.inSeconds} '
+          'duration=${duration?.inSeconds}',
+        );
+      }
+      _scheduleBlackScreenHeal(cid);
 
       dataStatus.value = .loaded;
 
@@ -1096,6 +1106,13 @@ class PlPlayerController
       audioFilterExtras(volume, map: extras);
     }
 
+    // PaJiPaJi: 切集清 PiP 降档 vf 残留（vf scale 残留会把新视频
+    // 画面缩放没/黑屏而音频正常）；PiP 降档生效中则保留
+    if (!_pipHeatSavingApplied) {
+      try {
+        player.setProperty('vf', '');
+      } catch (_) {}
+    }
     assert(!isLive || seekTo == null);
     await player.open(
       Media(
@@ -1117,6 +1134,36 @@ class PlPlayerController
       return ctr.open(media, play: true);
     }
     return null;
+  }
+
+  Timer? _blackScreenHealTimer;
+  int? _blackScreenHealedCid;
+
+  /// PaJiPaJi 黑屏自愈：切集后音频在播但无视频帧（宽高为 0）超时，
+  /// 清 vf + 按当前进度重载流一次；每 cid 只自愈一次防循环。
+  void _scheduleBlackScreenHeal(int? forCid) {
+    _blackScreenHealTimer?.cancel();
+    if (isLive || forCid == null) return;
+    _blackScreenHealTimer = Timer(const Duration(seconds: 4), () {
+      final player = _videoPlayerController;
+      if (player == null || cid != forCid) return;
+      final state = player.state;
+      if (kDebugMode) {
+        debugPrint(
+          'PaJiPaJi first-frame check cid=$forCid '
+          'w=${state.width} h=${state.height} playing=${state.playing}',
+        );
+      }
+      if (state.playing &&
+          (state.width == 0 || state.height == 0) &&
+          _blackScreenHealedCid != forCid) {
+        _blackScreenHealedCid = forCid;
+        try {
+          player.setProperty('vf', '');
+        } catch (_) {}
+        refreshPlayer();
+      }
+    });
   }
 
   // 开始播放
