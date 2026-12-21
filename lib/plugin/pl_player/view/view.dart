@@ -1067,9 +1067,9 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                             ? '0px'
                             : '${offsetY > 0 ? '下移' : '上移'}${offsetY.abs().toStringAsFixed(0)}px',
                         value: offsetY,
-                        min: -200,
-                        max: 200,
-                        divisions: 80,
+                        min: -400,
+                        max: 600,
+                        divisions: 200,
                         onChanged: (v) {
                           DanmakuOptions.danmakuOffsetY.value =
                               v.roundToDouble();
@@ -1595,6 +1595,9 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     final isLive = plPlayerController.isLive;
 
     final child = Stack(
+      // PaJiPaJi 第五批：弹幕下移可达 +600px，超出播放器区域的部分
+      // 不能被 Stack 默认 hardEdge 裁掉；控制条自带 ClipRect 不受影响。
+      clipBehavior: Clip.none,
       fit: StackFit.passthrough,
       children: <Widget>[
         _videoWidget,

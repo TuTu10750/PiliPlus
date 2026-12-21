@@ -88,7 +88,11 @@ mixin _LiveDMStreamMixin
           // PaJiPaJi 治发热：PiP 降档省电期间丢弃弹幕，不解析/不入列/不渲染。
           // 心跳在 tcp 层独立保活不受影响；注：DANMU_MSG 的 JSON 本身已在
           // tcp/live.dart 解码，这里省的是后续 extra 解析、入列与渲染开销。
-          if (plPlayerController.isPipHeatSaving) return;
+          // 第五批：开了画中画弹幕时恢复解析，条目转发原生合成进小窗。
+          if (plPlayerController.isPipHeatSaving &&
+              !IOSPipHelper.pipDanmakuActive) {
+            return;
+          }
           final info = obj['info'];
           final first = info[0];
           final content = first[15];
@@ -146,6 +150,19 @@ mixin _LiveDMStreamMixin
               extra: liveExtra,
             ),
           );
+          if (IOSPipHelper.pipDanmakuActive &&
+              plPlayerController.enableShowLiveDanmaku.value &&
+              DanmakuOptions.allowDanmaku()) {
+            IOSPipHelper.sendDanmaku([
+              {
+                'text': msg as String,
+                'color': DanmakuOptions.blockColorful
+                    ? 0xFFFFFF
+                    : (extra['color'] as num).toInt(),
+                'mode': (extra['mode'] as num).toInt(),
+              },
+            ]);
+          }
           break;
         case 'SUPER_CHAT_MESSAGE' when showSuperChat:
           final item = SuperChatItem.fromJson(obj['data'], roomId);

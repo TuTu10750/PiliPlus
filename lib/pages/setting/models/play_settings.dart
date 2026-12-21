@@ -362,6 +362,16 @@ List<SettingsModel> get playSettings => [
       setKey: SettingBoxKey.pipDownscale,
       defaultVal: true,
     ),
+  if (Platform.isIOS)
+    const SwitchModel(
+      title: '画中画显示弹幕',
+      subtitle:
+          '小窗里也显示弹幕（原生合成进小窗画面，弹幕位置偏移同步生效）；'
+          '会增加一点小窗功耗，关闭恢复省电（停弹幕、直播停解析）',
+      leading: Icon(Icons.subtitles_outlined),
+      setKey: SettingBoxKey.pipShowDanmaku,
+      defaultVal: true,
+    ),
   NormalModel(
     title: '画面横向拉伸',
     leading: const Icon(Icons.swap_horiz_outlined),

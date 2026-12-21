@@ -317,10 +317,10 @@ mixin HeaderMixin<T extends StatefulWidget> on State<T> {
                     Padding(
                       padding: sliderPadding,
                       child: Slider(
-                        min: -200,
-                        max: 200,
+                        min: -400,
+                        max: 600,
                         value: DanmakuOptions.danmakuOffsetY.value,
-                        divisions: 80,
+                        divisions: 200,
                         label:
                             '${DanmakuOptions.danmakuOffsetY.value.toStringAsFixed(0)}px',
                         onChanged: updateDanmakuOffsetY,

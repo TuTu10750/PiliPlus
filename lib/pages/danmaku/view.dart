@@ -7,6 +7,7 @@ import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/danmaku_options.dart';
 import 'package:PiliPlus/utils/danmaku_utils.dart';
+import 'package:PiliPlus/utils/ios/pip_helper.dart';
 import 'package:canvas_danmaku/canvas_danmaku.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -96,7 +97,11 @@ class _PlDanmakuState extends State<PlDanmaku> {
       return;
     }
 
-    if (!playerController.showDanmaku && !widget.isPipMode) {
+    // PaJiPaJi 第五批：PiP 弹幕开启时后台也要继续喂弹幕（转发原生合成），
+    // showDanmaku 在切后台时被置 false，不能据此拦截。
+    if (!playerController.showDanmaku &&
+        !widget.isPipMode &&
+        !IOSPipHelper.pipDanmakuActive) {
       return;
     }
 
@@ -109,11 +114,17 @@ class _PlDanmakuState extends State<PlDanmaku> {
     if (currentPosition == latestAddedPosition) {
       return;
     }
+    // PaJiPaJi 第五批：进度大跳（seek/切集）清掉 PiP 里旧弹幕
+    if (latestAddedPosition != -1 &&
+        (currentPosition - latestAddedPosition).abs() > 3000) {
+      IOSPipHelper.clearDanmaku();
+    }
     latestAddedPosition = currentPosition;
 
     List<DanmakuElem>? currentDanmakuList = _plDanmakuController
         .getCurrentDanmaku(currentPosition);
     if (currentDanmakuList != null) {
+      final pipItems = <Map<String, Object>>[];
       final blockColorful = DanmakuOptions.blockColorful;
       final danmakuWeight = DanmakuOptions.danmakuWeight;
       for (DanmakuElem e in currentDanmakuList) {
@@ -135,6 +146,13 @@ class _PlDanmakuState extends State<PlDanmaku> {
             );
           } catch (_) {}
         } else {
+          if (IOSPipHelper.pipDanmakuActive) {
+            pipItems.add({
+              'text': e.content,
+              'color': blockColorful ? 0xFFFFFF : e.color,
+              'mode': e.mode,
+            });
+          }
           _controller!.addDanmaku(
             DanmakuContentItem(
               e.content,
@@ -156,6 +174,7 @@ class _PlDanmakuState extends State<PlDanmaku> {
           );
         }
       }
+      IOSPipHelper.sendDanmaku(pipItems);
     }
   }
 

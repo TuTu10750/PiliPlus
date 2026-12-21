@@ -491,7 +491,11 @@ class PlPlayerController
             .onError((_, _) {}),
       );
     }
-    danmakuController?.pause();
+    // PaJiPaJi 第五批：开了画中画弹幕时不暂停弹幕控制器，
+    // 条目转发原生合成；关时保持第一批省电行为。
+    if (!Pref.pipShowDanmaku) {
+      danmakuController?.pause();
+    }
   }
 
   void _restorePipHeatSaving() {
@@ -511,6 +515,7 @@ class PlPlayerController
       _shaderSuspendedForPip = false;
     }
     _vfBeforePip = null;
+    IOSPipHelper.clearDanmaku();
     if (playerStatus.isPlaying) {
       danmakuController?.resume();
     }
@@ -603,6 +608,16 @@ class PlPlayerController
       'position': (position ?? state.position).inMilliseconds,
       'duration': durationInMilliseconds,
       'speed': state.rate,
+      // PaJiPaJi 第五批：原生 PiP 弹幕合成参数。offsetY 为逻辑 px，
+      // refHeight 为当前屏高，原生侧按小窗帧高比例缩放偏移。
+      'danmakuEnabled': Pref.pipShowDanmaku && enableShowDanmakuAdaptive.value,
+      'danmakuOffsetY': DanmakuOptions.danmakuOffsetY.value,
+      'danmakuRefHeight': Get.height,
+      'danmakuDuration': DanmakuOptions.danmakuDuration,
+      'danmakuStaticDuration': DanmakuOptions.danmakuStaticDuration,
+      'danmakuFontScale': DanmakuOptions.danmakuFontScaleFS,
+      'danmakuShowArea': DanmakuOptions.danmakuShowArea,
+      'danmakuOpacity': danmakuOpacity.value,
     };
   }
 
