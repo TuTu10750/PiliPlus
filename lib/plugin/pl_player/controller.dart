@@ -187,10 +187,12 @@ class PlPlayerController
   String _pipWindowSize = '-';
   String _pipDisplaySize = '-';
 
+  double _pipAreaRatio = 1.0;
+
   void _updatePipWindowActive() {
     pipWindowActive.value =
         _pipOwnActive || _pipWindowSmall || _pipBackground;
-    pipDebugInfo.value =
+    final info =
         // PaJiPaJi 第九批：角标带构建号，截图可确认装的是新包；
         // ovl:removed 标记 PlayerOverlayLayout 已整层移除。
         '构建:${BuildConfig.versionCode} ovl:removed '
@@ -207,20 +209,22 @@ class PlPlayerController
         'dlg:${SmartDialog.checkExist()} '
         'route:${Get.routing.current} '
         'ctl:${showControls.value} fs:${isFullScreen.value} '
-        'diag[win:${Pref.diagNoWindowDetect ? 'off' : 'on'} '
-        'clip:${Pref.diagClipHardEdge ? 'hard' : 'none'} '
-        'vf:${Pref.diagNoPipVf ? 'off' : 'on'} '
-        'gate:${Pref.diagNoGate ? 'off' : 'on'} '
-        'dm:${Pref.diagNoDanmaku ? 'off' : 'on'}]';
+        'area:${_pipAreaRatio.toStringAsFixed(2)} '
+        'life:${WidgetsBinding.instance.lifecycleState}';
+    if (info != pipDebugInfo.value) {
+      pipDebugInfo.value = info;
+    }
     if (Pref.bgDebugLog) {
       debugPrint('[PaJiPaJi-pip] ${pipDebugInfo.value}');
     }
   }
 
-  /// 窗口尺寸检测：全局 PiP 小窗高度明显小于屏幕（截图约 45%），
-  /// 宽度可接近全宽。判定：高比<0.88 且宽比<=1.02 且面积比<0.85；
-  /// 退出：面积比>0.93 或高比>0.95（迟滞防抖）。分屏高比=1 不误判；
-  /// 键盘只改 viewInsets 不改窗口尺寸；横竖屏窗口=屏幕不误判。
+  /// 窗口尺寸检测（第十一批修正）：全局 PiP 小窗宽接近全宽、
+  /// 高约屏幕 45%。第六批用长短边对齐算比例，竖屏小窗的
+  /// shortRatio≈0.97 永远过不了 <0.88，判定从未命中（PiP 拉伸
+  /// 不生效根因）。改面积比：面积比与方向无关，横屏全屏
+  /// 面积比=1 不误判；小窗面积比≈0.45。进入 <0.80，退出
+  /// >0.93 迟滞防抖。键盘只改 viewInsets 不改窗口尺寸。
   @override
   void didChangeMetrics() {
     if (!PlatformUtils.isMobile) return;
@@ -236,35 +240,44 @@ class PlPlayerController
         '${win.height.toStringAsFixed(0)}';
     _pipDisplaySize = '${disp.width.toStringAsFixed(0)}x'
         '${disp.height.toStringAsFixed(0)}';
-    // 第十批诊断：默认禁用窗口尺寸检测（只记尺寸供角标）
-    if (Pref.diagNoWindowDetect) {
-      _pipWindowSmall = false;
-      _updatePipWindowActive();
-      return;
-    }
-    // 横竖屏时窗口与屏幕同为旋转后尺寸；若宿主报未旋转屏幕尺寸，
-    // 用长短边对齐再算比例，避免误判。
-    final winLong = win.width > win.height ? win.width : win.height;
-    final winShort = win.width > win.height ? win.height : win.width;
-    final dispLong = disp.width > disp.height ? disp.width : disp.height;
-    final dispShort = disp.width > disp.height ? disp.height : disp.width;
-    final longRatio = winLong / dispLong;
-    final shortRatio = winShort / dispShort;
-    final areaRatio = longRatio * shortRatio;
+    _pipAreaRatio =
+        (win.width * win.height) / (disp.width * disp.height);
     final bool small;
     if (_pipWindowSmall) {
-      small = !(areaRatio > 0.93 || shortRatio > 0.95);
+      small = _pipAreaRatio <= 0.93;
     } else {
-      small = shortRatio < 0.88 && longRatio <= 1.02 && areaRatio < 0.85;
+      small = _pipAreaRatio < 0.80;
     }
-    if (small != _pipWindowSmall) {
-      _pipWindowSmall = small;
-    }
+    _pipWindowSmall = small;
     _updatePipWindowActive();
   }
 
+  /// 第十一批：低频轮询兜底。LiveContainer 全局小窗时 guest
+  /// didChangeMetrics 可能不触发、生命周期可能 inactive 后又
+  /// resumed，轮询窗口尺寸+生命周期对账判定态。
+  Timer? _pipPollTimer;
+  void _startPipPoll() {
+    _pipPollTimer?.cancel();
+    _pipPollTimer = Timer.periodic(const Duration(milliseconds: 800), (_) {
+      didChangeMetrics();
+      final life = WidgetsBinding.instance.lifecycleState;
+      if (life == AppLifecycleState.inactive ||
+          life == AppLifecycleState.hidden ||
+          life == AppLifecycleState.paused) {
+        if (playerStatus.isPlaying && !_pipBackground) {
+          _pipBackground = true;
+          _updatePipWindowActive();
+        }
+      } else if (life == AppLifecycleState.resumed &&
+          _pipBackground &&
+          _pipAreaRatio > 0.93) {
+        _pipBackground = false;
+        _updatePipWindowActive();
+      }
+    });
+  }
+
   bool get pictureSettingsActive =>
-      Pref.diagNoGate ||
       !Pref.pipOnlyPicture ||
       pipWindowActive.value ||
       picturePreview.value;
@@ -604,8 +617,6 @@ class PlPlayerController
   /// 全局 PiP 捕获整窗，Transform 已生效，不走这里（_pipOwnActive
   /// 为假时拉伸因子取 1，只做降档）。
   void _applyPipVf() {
-    // 第十批诊断：默认禁用 PiP vf（拉伸/降档都不动 mpv vf）
-    if (Pref.diagNoPipVf) return;
     final player = _videoPlayerController;
     if (player == null) return;
     try {
@@ -761,7 +772,12 @@ class PlPlayerController
     // 靠 didChangeMetrics 窗口尺寸命中；切后台播放中作兜底信号，
     // 回前台清后台信号（其余信号仍以各自状态为准）。
     if (state == AppLifecycleState.resumed) {
-      _pipBackground = false;
+      // 第十一批：全局小窗可能 inactive 后 resumed，窗口仍小
+      // 时保留后台信号，面积恢复全屏才清。
+      didChangeMetrics();
+      if (_pipAreaRatio > 0.93) {
+        _pipBackground = false;
+      }
       _pipOwnActive =
           (Platform.isIOS && IOSPipHelper.isActive) ||
           (Platform.isAndroid && AndroidHelper.isPipMode);
@@ -1052,6 +1068,10 @@ class PlPlayerController
     addObserverMobile(this);
     // 第六批：初始窗口尺寸判定（已在小窗内打开播放页时也命中）
     didChangeMetrics();
+    // 第十一批：轮询兜底全局小窗判定
+    if (PlatformUtils.isMobile) {
+      _startPipPoll();
+    }
     if (PlatformUtils.isMobile && !DeviceUtils.isChromeOS) {
       _orientationListener = NativeDeviceOrientationPlatform.instance
           .onOrientationChanged(

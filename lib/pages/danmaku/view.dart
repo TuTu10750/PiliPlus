@@ -8,7 +8,6 @@ import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/danmaku_options.dart';
 import 'package:PiliPlus/utils/danmaku_utils.dart';
 import 'package:canvas_danmaku/canvas_danmaku.dart';
-import 'package:get/get.dart' show Obx;
 import 'package:material_ui/material_ui.dart';
 
 /// 传入播放器控制器，监听播放进度，加载对应弹幕
@@ -178,12 +177,14 @@ class _PlDanmakuState extends State<PlDanmaku> {
     );
     return ValueListenableBuilder<double>(
       valueListenable: DanmakuOptions.danmakuOffsetY,
-      // 第五批：偏移仅 PiP/预览时生效，App 内默认位置
-      builder: (context, offsetY, child) => Obx(
-        () => Transform.translate(
-          offset: Offset(0, playerController.effDanmakuOffsetY),
-          child: child,
-        ),
+      // 弹幕偏移全程生效（爸爸定版口径，不门控）
+      // 第十一批：弹幕解门控后 effDanmakuOffsetY 不再读 Rx，
+      // Obx 内无 observable 会抛 GetX improper use，release 下
+      // 整屏灰 ErrorWidget 吞触摸（灰遮罩真根因）。直接用
+      // ValueListenableBuilder 的 offsetY，不再包 Obx。
+      builder: (context, offsetY, child) => Transform.translate(
+        offset: Offset(0, offsetY),
+        child: child,
       ),
       child: DanmakuScreen<DanmakuExtra>(
         createdController: (e) {

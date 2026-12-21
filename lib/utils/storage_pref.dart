@@ -706,21 +706,6 @@ abstract final class Pref {
   static bool get pipDebugOverlay =>
       _setting.get(SettingBoxKey.pipDebugOverlay, defaultValue: false);
 
-  /// PaJiPaJi 第十批遮罩诊断（二分定位，默认禁用嫌疑改动）：
-  /// 灰遮罩三连未修掉，本版默认关掉第五/六批最可疑四项，
-  /// 爸爸确认无灰后在播放设置逐个关掉诊断开关开回，哪项开回
-  /// 复现灰层哪项就是触发源。定位后整组移除。
-  static bool get diagNoWindowDetect =>
-      _setting.get(SettingBoxKey.diagNoWindowDetect, defaultValue: true);
-  static bool get diagClipHardEdge =>
-      _setting.get(SettingBoxKey.diagClipHardEdge, defaultValue: true);
-  static bool get diagNoPipVf =>
-      _setting.get(SettingBoxKey.diagNoPipVf, defaultValue: true);
-  static bool get diagNoGate =>
-      _setting.get(SettingBoxKey.diagNoGate, defaultValue: true);
-  static bool get diagNoDanmaku =>
-      _setting.get(SettingBoxKey.diagNoDanmaku, defaultValue: false);
-
   static bool get enableVerticalExpand =>
       _setting.get(SettingBoxKey.enableVerticalExpand, defaultValue: false);
 

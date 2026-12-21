@@ -381,45 +381,6 @@ List<SettingsModel> get playSettings => [
     setKey: SettingBoxKey.pipDebugOverlay,
     defaultVal: false,
   ),
-  const SwitchModel(
-    title: '遮罩诊断：禁用窗口检测',
-    subtitle: '第十批二分定位，默认开（禁用第六批窗口尺寸检测）；'
-        '确认无灰后关掉本开关开回，复现灰层即触发源',
-    leading: Icon(Icons.bug_report_outlined),
-    setKey: SettingBoxKey.diagNoWindowDetect,
-    defaultVal: true,
-  ),
-  const SwitchModel(
-    title: '遮罩诊断：弹幕裁剪恢复',
-    subtitle: '默认开（播放器 Stack 恢复 hardEdge 裁剪，'
-        '弹幕下移超出部分会被裁）；关掉恢复 Clip.none',
-    leading: Icon(Icons.bug_report_outlined),
-    setKey: SettingBoxKey.diagClipHardEdge,
-    defaultVal: true,
-  ),
-  const SwitchModel(
-    title: '遮罩诊断：禁用 PiP vf',
-    subtitle: '默认开（进画中画不动 mpv vf，拉伸/降档暂停）；'
-        '关掉恢复第六批 vf 拉伸',
-    leading: Icon(Icons.bug_report_outlined),
-    setKey: SettingBoxKey.diagNoPipVf,
-    defaultVal: true,
-  ),
-  const SwitchModel(
-    title: '遮罩诊断：禁用画面门控',
-    subtitle: '默认开（画面拉伸/移动全程生效，回到第四批行为）；'
-        '关掉恢复仅画中画生效',
-    leading: Icon(Icons.bug_report_outlined),
-    setKey: SettingBoxKey.diagNoGate,
-    defaultVal: true,
-  ),
-  const SwitchModel(
-    title: '遮罩诊断：禁用弹幕层',
-    subtitle: '默认关；若仍灰，开本开关完全移除弹幕层再进视频验证',
-    leading: Icon(Icons.bug_report_outlined),
-    setKey: SettingBoxKey.diagNoDanmaku,
-    defaultVal: false,
-  ),
   NormalModel(
     title: '画面横向拉伸',
     leading: const Icon(Icons.swap_horiz_outlined),

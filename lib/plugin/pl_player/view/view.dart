@@ -1623,16 +1623,20 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
       // PaJiPaJi 第五批：弹幕下移可达 +600px，超出播放器区域的部分
       // 不能被 Stack 默认 hardEdge 裁掉（PiP 小窗里被挡住的根因之一）；
       // 控制条自带 ClipRect 不受影响。
-      // 第十批诊断：默认恢复 hardEdge 裁剪（第五批 Clip.none 嫌疑）
-      clipBehavior: Pref.diagClipHardEdge ? Clip.hardEdge : Clip.none,
+      clipBehavior: Clip.none,
       fit: StackFit.passthrough,
       children: <Widget>[
         _videoWidget,
 
-        if (!Pref.diagNoDanmaku) ?widget.danmuWidget,
+        // 第十一批：弹幕层 IgnorePointer 保险，任何弹幕层异常
+        // 都不能吞播放器触摸（点弹幕走手势识别器 findSingleDanmaku）
+        if (widget.danmuWidget != null)
+          Positioned.fill(
+            child: IgnorePointer(child: widget.danmuWidget),
+          ),
 
-        // PaJiPaJi 第十批：遮罩诊断角标常显（定位后移除常显）
-        if (true)
+        // PaJiPaJi 第十一批：诊断角标恢复 PiP 调试开关控制，默认关
+        if (Pref.pipDebugOverlay)
           Positioned(
             top: 8,
             left: 8,
