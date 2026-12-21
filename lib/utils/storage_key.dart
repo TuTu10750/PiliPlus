@@ -234,11 +234,9 @@ abstract final class SettingBoxKey {
       danmakuMaxCount = 'danmakuMaxCount',
       videoStretchX = 'videoStretchX',
       videoStretchY = 'videoStretchY',
-      restoreLastPlay = 'restoreLastPlay',
       videoOffsetY = 'videoOffsetY',
       bgKeepAliveAudio = 'bgKeepAliveAudio',
-      bgDebugLog = 'bgDebugLog',
-      lastPlaySession = 'lastPlaySession';
+      bgDebugLog = 'bgDebugLog';
 
   static const String systemProxyHost = 'systemProxyHost',
       systemProxyPort = 'systemProxyPort';

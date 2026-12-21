@@ -16,7 +16,6 @@ import 'package:PiliPlus/utils/desktop/window_controller.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/mobile_observer.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
-import 'package:PiliPlus/utils/play_session.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -54,10 +53,7 @@ class _MainAppState extends PopScopeState<MainApp>
     if (!Platform.isMacOS) {
       PiliScheme.init();
     }
-    // PaJiPaJi: 冷启动恢复上次播放（被杀无感恢复，暂停态不自动出声）
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      PlaySession.restoreIfNeeded();
-    });
+    // PaJiPaJi 第六批：冷启动一律进首页，不恢复上次播放页
   }
 
   @override
@@ -83,8 +79,6 @@ class _MainAppState extends PopScopeState<MainApp>
 
   @override
   void didPopNext() {
-    // PaJiPaJi 第四批: 回到主页清恢复标记，主页挂后台被杀冷启动停主页
-    PlaySession.clear();
     addObserverMobile(this);
     _mainController
       ..checkUnreadDynamic()

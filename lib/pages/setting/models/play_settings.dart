@@ -436,13 +436,6 @@ List<SettingsModel> get playSettings => [
     setKey: SettingBoxKey.bgDebugLog,
     defaultVal: false,
   ),
-  const SwitchModel(
-    title: '后台恢复上次播放',
-    subtitle: '被系统杀掉后冷启动自动回到原视频原进度（暂停态，不自动出声）',
-    leading: Icon(Icons.restore_outlined),
-    setKey: SettingBoxKey.restoreLastPlay,
-    defaultVal: true,
-  ),
   // PiP on iOS only shows the video frames, without danmaku.
   if (Platform.isAndroid)
     const SwitchModel(

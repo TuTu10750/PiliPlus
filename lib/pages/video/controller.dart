@@ -385,10 +385,6 @@ class VideoDetailController extends GetxController
       }
     }
 
-    if (args['pajipajiRestore'] == true) {
-      // PaJiPaJi 后台恢复：回原进度但暂停态，不自动出声，爸爸点一下继续
-      _autoPlay.value = false;
-    }
     bvid = args['bvid'];
     aid = args['aid'];
     cid = RxInt(args['cid']);

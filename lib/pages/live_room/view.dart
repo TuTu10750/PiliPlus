@@ -39,7 +39,6 @@ import 'package:PiliPlus/plugin/pl_player/view/view.dart';
 import 'package:PiliPlus/services/service_locator.dart'
     show videoPlayerServiceHandler;
 import 'package:PiliPlus/utils/android/bindings.g.dart';
-import 'package:PiliPlus/utils/play_session.dart';
 import 'package:PiliPlus/utils/colors.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/global_data.dart';
@@ -207,8 +206,6 @@ class _LiveRoomPageState extends State<LiveRoomPage>
 
   @override
   void dispose() {
-    // PaJiPaJi 第四批: 退出直播间清恢复标记
-    PlaySession.clearIfMatches(roomId: liveController.roomId);
     removeObserverMobile(this);
     videoPlayerServiceHandler?.onVideoDetailDispose(heroTag);
     if (Platform.isAndroid && !plPlayerController.setSystemBrightness) {
@@ -239,8 +236,7 @@ class _LiveRoomPageState extends State<LiveRoomPage>
         plPlayerController.showDanmaku = true;
       }
     } else if (state == .paused) {
-      // PaJiPaJi: 存直播间 id，被杀冷启动回原直播间；清图片缓存轻量化
-      PlaySession.saveLive(roomId: liveController.roomId);
+      // PaJiPaJi: 清图片缓存轻量化
       PaintingBinding.instance.imageCache.clear();
       liveController.stopService(stopTrace: false, stopDM: false);
       plPlayerController

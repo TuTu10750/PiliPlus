@@ -64,7 +64,6 @@ import 'package:PiliPlus/services/service_locator.dart';
 import 'package:PiliPlus/services/shutdown_timer_service.dart'
     show shutdownTimerService;
 import 'package:PiliPlus/utils/accounts.dart';
-import 'package:PiliPlus/utils/play_session.dart';
 import 'package:PiliPlus/utils/android/bindings.g.dart';
 import 'package:PiliPlus/utils/extension/context_ext.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
@@ -193,19 +192,6 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
   void positionListener(Duration position) {
     videoDetailController.playedTime = position;
-    // PaJiPaJi: 播放中每 5 秒存档（内部节流），被杀后冷启动回原进度
-    // 第四批: 只在视频页 showing 时存档，退到主页/其他页不再续写
-    if (isShowing && !videoDetailController.isFileSource) {
-      PlaySession.saveVideo(
-        bvid: videoDetailController.bvid,
-        cid: videoDetailController.cid.value,
-        progressMs: position.inMilliseconds,
-        seasonId: videoDetailController.seasonId,
-        epId: videoDetailController.epId,
-        pgcType: videoDetailController.pgcType,
-        cover: videoDetailController.cover.value,
-      );
-    }
   }
 
   @override
@@ -220,24 +206,9 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     } else if (state == .paused) {
       introController.cancelTimer();
       ctr.showDanmaku = false;
-      // PaJiPaJi 暂停切后台轻量化+存档：清图片缓存降内存足迹，
-      // 强制存当前进度（暂停场景无后台音频保活，被杀概率最高）
+      // PaJiPaJi 暂停切后台轻量化：清图片缓存降内存足迹
       PaintingBinding.instance.imageCache.clear();
       PaintingBinding.instance.imageCache.clearLiveImages();
-      if (!videoDetailController.isFileSource) {
-        PlaySession.saveVideo(
-          bvid: videoDetailController.bvid,
-          cid: videoDetailController.cid.value,
-          progressMs:
-              videoDetailController.playedTime?.inMilliseconds ??
-              ctr.positionInMilliseconds,
-          seasonId: videoDetailController.seasonId,
-          epId: videoDetailController.epId,
-          pgcType: videoDetailController.pgcType,
-          cover: videoDetailController.cover.value,
-          force: true,
-        );
-      }
     }
   }
 
@@ -367,11 +338,6 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
   @override
   void dispose() {
-    // PaJiPaJi 第四批: 退出视频页清恢复标记（匹配才清，防切集误清新存档）
-    PlaySession.clearIfMatches(
-      bvid: videoDetailController.bvid,
-      cid: videoDetailController.cid.value,
-    );
     _clearOverlay();
 
     plPlayerController

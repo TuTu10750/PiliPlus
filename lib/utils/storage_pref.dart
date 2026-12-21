@@ -844,10 +844,6 @@ abstract final class Pref {
   static double get videoStretchY =>
       _setting.get(SettingBoxKey.videoStretchY, defaultValue: 1.0);
 
-  /// PaJiPaJi: 冷启动恢复上次播放（LiveContainer 被杀无感恢复），默认开
-  static bool get restoreLastPlay =>
-      _setting.get(SettingBoxKey.restoreLastPlay, defaultValue: true);
-
   /// PaJiPaJi: 播放画面上下移动 px，负上移正下移，默认 0
   static double get videoOffsetY =>
       _setting.get(SettingBoxKey.videoOffsetY, defaultValue: 0.0);
@@ -861,9 +857,6 @@ abstract final class Pref {
   /// PaJiPaJi: 后台/生命周期调试日志，默认关
   static bool get bgDebugLog =>
       _setting.get(SettingBoxKey.bgDebugLog, defaultValue: false);
-
-  static Map? get lastPlaySession =>
-      _setting.get(SettingBoxKey.lastPlaySession);
 
   static double get danmakuFontScale => _setting.get(
     SettingBoxKey.danmakuFontScale,
