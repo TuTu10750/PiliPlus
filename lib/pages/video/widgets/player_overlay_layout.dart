@@ -14,3 +14,4 @@
 // 第九批构建重触发（5706 构建长时间未出 Release）。
 // 再次重触发：run #15/#16 均因 macOS arm64 runner 容量约束
 // 未抢到机器失败（Internal server error），非代码问题。
+// 第三次重触发：run #17 同因 macos-26 容量失败。
