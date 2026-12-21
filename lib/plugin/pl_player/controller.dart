@@ -176,11 +176,64 @@ class PlPlayerController
   ///     第五批真机实锤，改 didChangeMetrics 窗口尺寸检测）；
   ///  3. _pipBackground：播放中切后台（后台播放/系统 PiP 兜底）。
   /// picturePreview：播放器内画面设置面板打开期间临时预览。
+  /// 第十二批新增两路（研究定论：LC 全局小窗宿主侧缩放、冻结
+  /// 客体 scene 并强行前台，窗口/生命周期永远全屏前台，small/bg
+  /// 两路原理上不可能命中 LC 小窗，保留不删、对虚拟窗口小窗与
+  /// 真切后台仍可能命中）：
+  ///  4. _pipLcMirror：读 LC 容器 PiP 共享标志
+  ///     LCMirrorOn && LCMirrorActive（客体可读，AutoClick 同路）；
+  ///  5. manualPipStretchArmed：画面面板手动「小窗拉伸预备」
+  ///     开关兜底，默认关、仅本播放会话有效不持久化。爸爸纠正
+  ///     语义：打开只是预备，App 内保持默认比例不许立即拉伸
+  ///     （App 内拉伸不协调、只有小窗协调）；任一信号命中
+  ///     （lc/bg/small/own）才应用，回前台/标志清除恢复默认。
+  ///     若所有信号客体都不可见，兜底走延时：预备后关闭画面
+  ///     面板起 4 秒延时应用拉伸（这段时间开 LC 小窗，拉伸在
+  ///     小窗里生效）；小窗里客体收不到触摸，回 App 后点一下
+  ///     画面即解除延时拉伸、恢复默认，预备开关保持打开。
   final RxBool pipWindowActive = false.obs;
   final RxBool picturePreview = false.obs;
+  final RxBool manualPipStretchArmed = false.obs;
+  final RxBool manualDelayedActive = false.obs;
+  Timer? _manualDelayTimer;
+
+  void setManualPipStretchArmed(bool armed) {
+    manualPipStretchArmed.value = armed;
+    if (!armed) {
+      _manualDelayTimer?.cancel();
+      manualDelayedActive.value = false;
+    }
+    _updatePipWindowActive();
+  }
+
+  /// 画面面板关闭时调用：预备中则起延时，延时到应用拉伸。
+  void onPicturePanelClosed() {
+    if (!manualPipStretchArmed.value) return;
+    _manualDelayTimer?.cancel();
+    _manualDelayTimer = Timer(const Duration(seconds: 4), () {
+      if (manualPipStretchArmed.value) {
+        manualDelayedActive.value = true;
+        _updatePipWindowActive();
+      }
+    });
+  }
+
+  /// 客体收到触摸 = 已回 App（小窗里触摸走系统 PiP 控件、
+  /// 到不了客体）：解除延时拉伸恢复默认，预备开关不动。
+  void onUserTouch() {
+    if (manualDelayedActive.value || _manualDelayTimer != null) {
+      _manualDelayTimer?.cancel();
+      _manualDelayTimer = null;
+      manualDelayedActive.value = false;
+      _updatePipWindowActive();
+    }
+  }
   bool _pipOwnActive = false;
   bool _pipWindowSmall = false;
   bool _pipBackground = false;
+  bool _pipLcMirror = false;
+  String _lcMirrorRaw = 'suite:- on:- active:-';
+  bool _lcPollBusy = false;
 
   /// PaJiPaJi 第六批：PiP 状态调试信息（开关开时播放页角落显示）。
   final RxString pipDebugInfo = ''.obs;
@@ -191,7 +244,7 @@ class PlPlayerController
 
   void _updatePipWindowActive() {
     pipWindowActive.value =
-        _pipOwnActive || _pipWindowSmall || _pipBackground;
+        _pipOwnActive || _pipWindowSmall || _pipBackground || _pipLcMirror;
     final info =
         // PaJiPaJi 第九批：角标带构建号，截图可确认装的是新包；
         // ovl:removed 标记 PlayerOverlayLayout 已整层移除。
@@ -203,7 +256,10 @@ class PlPlayerController
         '移:${effVideoOffsetY.toStringAsFixed(0)} '
         '信号:${_pipOwnActive ? 'own ' : ''}'
         '${_pipWindowSmall ? 'small ' : ''}'
-        '${_pipBackground ? 'bg' : ''} '
+        '${_pipBackground ? 'bg ' : ''}'
+        '${_pipLcMirror ? 'lc ' : ''}'
+        '${manualDelayedActive.value ? 'manual-delayed ' : manualPipStretchArmed.value ? 'manual-armed' : ''} '
+        'lcMirror:$_lcMirrorRaw '
         // PaJiPaJi 第八批：灰遮罩定位——截图时看 SmartDialog 是否
         // 残留、当前路由是什么，区分遮罩来源。
         'dlg:${SmartDialog.checkExist()} '
@@ -260,6 +316,9 @@ class PlPlayerController
     _pipPollTimer?.cancel();
     _pipPollTimer = Timer.periodic(const Duration(milliseconds: 800), (_) {
       didChangeMetrics();
+      // 第十二批：搭现有 800ms 轮询读 LC 共享标志，进小窗最多
+      // 0.8s 拉伸；低频不回退治发热。
+      unawaited(_pollLcMirror());
       final life = WidgetsBinding.instance.lifecycleState;
       if (life == AppLifecycleState.inactive ||
           life == AppLifecycleState.hidden ||
@@ -277,10 +336,35 @@ class PlPlayerController
     });
   }
 
+  /// 第十二批：轮询读 LC 容器 PiP 共享标志，激活进或门、
+  /// 清除自动恢复默认比例。原始值进角标，一张小窗截图定层。
+  Future<void> _pollLcMirror() async {
+    if (!Platform.isIOS || _lcPollBusy) return;
+    _lcPollBusy = true;
+    try {
+      final s = await IOSPipHelper.lcMirrorState();
+      if (s == null) {
+        _lcMirrorRaw = 'suite:err on:- active:-';
+        _pipLcMirror = false;
+      } else {
+        String b(String k) => s[k] == true ? '1' : '0';
+        _lcMirrorRaw =
+            'suite:${b('suite')} on:${b('on')} active:${b('active')}';
+        _pipLcMirror = s['on'] == true && s['active'] == true;
+      }
+      _updatePipWindowActive();
+    } finally {
+      _lcPollBusy = false;
+    }
+  }
+
   bool get pictureSettingsActive =>
       !Pref.pipOnlyPicture ||
       pipWindowActive.value ||
-      picturePreview.value;
+      picturePreview.value ||
+      // 手动预备本身不拉伸；信号命中走 pipWindowActive，
+      // 信号全不可见时走关面板延时应用这一路。
+      manualDelayedActive.value;
 
   double get effVideoStretchX =>
       pictureSettingsActive ? videoStretchX.value : 1.0;

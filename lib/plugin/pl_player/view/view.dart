@@ -939,6 +939,9 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   void _closePictureSettings() {
     _picturePanelOpen.value = false;
     plPlayerController.picturePreview.value = false;
+    // 第十二批：手动预备中关面板起延时，延时内开小窗拉伸在
+    // 小窗生效；App 内关面板后 4 秒内仍是默认比例。
+    plPlayerController.onPicturePanelClosed();
   }
 
   void _showPictureSettings() {
@@ -1104,6 +1107,41 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                             DanmakuOptions.danmakuOffsetY.value,
                           );
                         },
+                      ),
+                    ),
+                    Obx(
+                      () => Row(
+                        children: [
+                          const Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '小窗拉伸预备',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                                Text(
+                                  '打开后 App 内不拉伸；开小窗自动拉伸，'
+                                  '认不出小窗时关面板 4 秒后拉伸，'
+                                  '回 App 点一下画面恢复',
+                                  style: TextStyle(
+                                    color: Colors.white54,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Switch(
+                            value: plPlayerController
+                                .manualPipStretchArmed.value,
+                            onChanged: plPlayerController
+                                .setManualPipStretchArmed,
+                          ),
+                        ],
                       ),
                     ),
                     sliderRow(
@@ -1492,6 +1530,8 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   (bool, bool)? _pendingFullScreenToggle;
 
   void _onPointerDown(PointerDownEvent event) {
+    // 第十二批：客体收到触摸 = 已回 App，解除手动延时拉伸。
+    plPlayerController.onUserTouch();
     if (PlatformUtils.isDesktop) {
       final buttons = event.buttons;
       final isSecondaryBtn = buttons == kSecondaryMouseButton;

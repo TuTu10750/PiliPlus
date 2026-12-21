@@ -95,6 +95,17 @@ abstract final class IOSPipHelper {
     }
   }
 
+  /// PaJiPaJi 第十二批：读 LiveContainer 容器 PiP 共享标志
+  /// （LCMirrorOn/LCMirrorActive 原始值 + suite 是否可用）。
+  /// 不在 LC 里或通道异常返回 null，信号恒假不误判。
+  static Future<Map<String, bool>?> lcMirrorState() async {
+    try {
+      return await _channel.invokeMapMethod<String, bool>('lcMirrorState');
+    } catch (_) {
+      return null;
+    }
+  }
+
   static void dispose() {
     _autoEnter = false;
     _channel.invokeMethod('dispose');

@@ -99,9 +99,35 @@ final class PipPlugin: NSObject, FlutterPlugin {
     case "dispose":
       tearDown()
       result(nil)
+    case "lcMirrorState":
+      // PaJiPaJi 第十二批：读 LiveContainer 容器 PiP 共享标志。
+      result(Self.lcMirrorState())
     default:
       result(FlutterMethodNotImplemented)
     }
+  }
+
+  /// PaJiPaJi 第十二批：LiveContainer 全局小窗是宿主侧缩放、冻结
+  /// 客体 scene 并强行前台，客体窗口/生命周期永远全屏前台，窗口
+  /// 检测原理上不可能命中。定制 LC 容器 PiP 进窗时往 App Group
+  /// 共享 defaults 写 LCMirrorOn/LCMirrorActive，客体进程内有 LC
+  /// bootstrap 定义的 lcSharedDefaults 类别可读（AutoClick 同路）。
+  /// 不在 LC 里运行时该类别不存在，suite=false、信号恒假不误判。
+  private static func lcMirrorState() -> [String: Bool] {
+    let selector = Selector(("lcSharedDefaults"))
+    guard UserDefaults.responds(to: selector),
+      let defaults = UserDefaults.perform(selector)?
+        .takeUnretainedValue() as? UserDefaults
+    else {
+      return ["suite": false, "on": false, "active": false]
+    }
+    // 跨进程写入防缓存：读前 synchronize 拿最新值。
+    defaults.synchronize()
+    return [
+      "suite": true,
+      "on": defaults.bool(forKey: "LCMirrorOn"),
+      "active": defaults.bool(forKey: "LCMirrorActive"),
+    ]
   }
 
   @available(iOS 15.0, *)
