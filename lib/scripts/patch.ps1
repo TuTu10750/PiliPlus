@@ -319,3 +319,22 @@ foreach ($patch in $patches_cupertino) {
         throw "$LASTEXITCODE"
     }
 }
+
+# PaJiPaJi CI: macos-15 runner default Xcode may be too old for
+# Flutter 3.50.3 (run 19 Build iOS failed). Pick newest installed
+# Xcode and export DEVELOPER_DIR for subsequent steps via GITHUB_ENV.
+if ($platform.ToLower() -eq "ios") {
+    $xcodes = Get-ChildItem "/Applications" -Directory -Filter "Xcode*.app" |
+        Sort-Object Name
+    Write-Host "Installed Xcodes: $($xcodes.Name -join ', ')"
+    if ($xcodes) {
+        $newest = $xcodes[-1].FullName
+        $devDir = "$newest/Contents/Developer"
+        Write-Host "Selecting DEVELOPER_DIR=$devDir"
+        if ($env:GITHUB_ENV) {
+            "DEVELOPER_DIR=$devDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+        }
+        $env:DEVELOPER_DIR = $devDir
+        xcodebuild -version
+    }
+}
