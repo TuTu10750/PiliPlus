@@ -149,20 +149,39 @@ class PlPlayerController
   final RxDouble videoOffsetY = Pref.videoOffsetY.obs;
 
   void setVideoOffsetY(double v) {
-    videoOffsetY.value = v.clamp(-300.0, 300.0);
+    videoOffsetY.value = v.clamp(-600.0, 600.0);
     setting.put(SettingBoxKey.videoOffsetY, videoOffsetY.value);
   }
 
   void setVideoStretch({double? x, double? y}) {
     if (x != null) {
-      videoStretchX.value = x.clamp(0.5, 2.0);
+      videoStretchX.value = x.clamp(0.3, 3.0);
       setting.put(SettingBoxKey.videoStretchX, videoStretchX.value);
     }
     if (y != null) {
-      videoStretchY.value = y.clamp(0.5, 2.0);
+      videoStretchY.value = y.clamp(0.3, 3.0);
       setting.put(SettingBoxKey.videoStretchY, videoStretchY.value);
     }
   }
+
+  /// PaJiPaJi 第五批：画面设置仅 PiP 生效的门控状态。
+  /// pipWindowActive：自家系统 PiP 激活，或切后台播放中
+  /// （LiveContainer 全局 PiP 时 guest 处于后台/小窗，靠生命周期联动）。
+  /// picturePreview：播放器内画面设置面板打开期间临时预览。
+  final RxBool pipWindowActive = false.obs;
+  final RxBool picturePreview = false.obs;
+
+  bool get pictureSettingsActive =>
+      !Pref.pipOnlyPicture || pipWindowActive.value || picturePreview.value;
+
+  double get effVideoStretchX =>
+      pictureSettingsActive ? videoStretchX.value : 1.0;
+  double get effVideoStretchY =>
+      pictureSettingsActive ? videoStretchY.value : 1.0;
+  double get effVideoOffsetY =>
+      pictureSettingsActive ? videoOffsetY.value : 0.0;
+  double get effDanmakuOffsetY =>
+      pictureSettingsActive ? DanmakuOptions.danmakuOffsetY.value : 0.0;
 
   late final RxBool continuePlayInBackground =
       Pref.continuePlayInBackground.obs;
@@ -446,6 +465,7 @@ class PlPlayerController
   bool get isPipHeatSaving => _pipHeatSavingApplied;
 
   void onPipActiveChanged(bool active) {
+    pipWindowActive.value = active;
     if (active) {
       _applyPipHeatSaving();
     } else {
@@ -491,11 +511,7 @@ class PlPlayerController
             .onError((_, _) {}),
       );
     }
-    // PaJiPaJi 第五批：开了画中画弹幕时不暂停弹幕控制器，
-    // 条目转发原生合成；关时保持第一批省电行为。
-    if (!Pref.pipShowDanmaku) {
-      danmakuController?.pause();
-    }
+    danmakuController?.pause();
   }
 
   void _restorePipHeatSaving() {
@@ -515,7 +531,6 @@ class PlPlayerController
       _shaderSuspendedForPip = false;
     }
     _vfBeforePip = null;
-    IOSPipHelper.clearDanmaku();
     if (playerStatus.isPlaying) {
       danmakuController?.resume();
     }
@@ -584,6 +599,16 @@ class PlPlayerController
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _bgLog('lifecycle $state playing=${playerStatus.isPlaying}');
+    // PaJiPaJi 第五批联动 LiveContainer 全局 PiP：全局小窗时 guest
+    // 不在前台，播放中切后台即视为小窗态应用画面设置；
+    // 回前台恢复默认（自家 PiP 仍激活时以 PiP 状态为准）。
+    if (state == AppLifecycleState.resumed) {
+      pipWindowActive.value =
+          (Platform.isIOS && IOSPipHelper.isActive) ||
+          (Platform.isAndroid && AndroidHelper.isPipMode);
+    } else if (playerStatus.isPlaying) {
+      pipWindowActive.value = true;
+    }
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
       shedMemoryForBackground();
@@ -608,16 +633,6 @@ class PlPlayerController
       'position': (position ?? state.position).inMilliseconds,
       'duration': durationInMilliseconds,
       'speed': state.rate,
-      // PaJiPaJi 第五批：原生 PiP 弹幕合成参数。offsetY 为逻辑 px，
-      // refHeight 为当前屏高，原生侧按小窗帧高比例缩放偏移。
-      'danmakuEnabled': Pref.pipShowDanmaku && enableShowDanmakuAdaptive.value,
-      'danmakuOffsetY': DanmakuOptions.danmakuOffsetY.value,
-      'danmakuRefHeight': Get.height,
-      'danmakuDuration': DanmakuOptions.danmakuDuration,
-      'danmakuStaticDuration': DanmakuOptions.danmakuStaticDuration,
-      'danmakuFontScale': DanmakuOptions.danmakuFontScaleFS,
-      'danmakuShowArea': DanmakuOptions.danmakuShowArea,
-      'danmakuOpacity': danmakuOpacity.value,
     };
   }
 

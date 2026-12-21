@@ -696,10 +696,10 @@ abstract final class Pref {
   static bool get pipDownscale =>
       _setting.get(SettingBoxKey.pipDownscale, defaultValue: true);
 
-  /// PaJiPaJi 第五批：画中画显示弹幕（原生合成进 PiP 帧），默认开；
-  /// 关时恢复第一批省电行为（停弹幕/直播停解析）。
-  static bool get pipShowDanmaku =>
-      _setting.get(SettingBoxKey.pipShowDanmaku, defaultValue: true);
+  /// PaJiPaJi 第五批：画面设置（拉伸/上下移动/弹幕偏移）仅画中画时
+  /// 生效，App 内观看保持默认比例。默认开，可关（关=全程生效）。
+  static bool get pipOnlyPicture =>
+      _setting.get(SettingBoxKey.pipOnlyPicture, defaultValue: true);
 
   static bool get enableVerticalExpand =>
       _setting.get(SettingBoxKey.enableVerticalExpand, defaultValue: false);

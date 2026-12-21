@@ -1,7 +1,4 @@
-import 'dart:io' show Platform;
-
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
-import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:flutter/foundation.dart' show kDebugMode, debugPrint;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding;
@@ -20,22 +17,6 @@ abstract final class IOSPipHelper {
 
   /// Whether the native side needs playback state updates.
   static bool get needsUpdate => isActive || _autoEnter;
-
-  /// PaJiPaJi 第五批：PiP 正在显示且用户开了「画中画显示弹幕」。
-  /// 弹幕条目转发给原生侧合成进 PiP 帧（Flutter 弹幕层不在 mpv 纹理里）。
-  static bool get pipDanmakuActive => isActive && Pref.pipShowDanmaku;
-
-  /// 转发一批弹幕给原生 PiP 合成器。items 每项含 text/color(RGB int)/mode。
-  static void sendDanmaku(List<Map<String, Object>> items) {
-    if (!pipDanmakuActive || items.isEmpty) return;
-    _channel.invokeMethod('danmaku', {'items': items});
-  }
-
-  static void clearDanmaku() {
-    // 退出 PiP 时 isActive 已先置 false，这里不能按 isActive 拦截。
-    if (!Platform.isIOS) return;
-    _channel.invokeMethod('danmakuClear');
-  }
 
   static Future<void> init() async {
     _channel.setMethodCallHandler(_onMethodCall);

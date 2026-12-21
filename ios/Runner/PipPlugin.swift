@@ -96,13 +96,6 @@ final class PipPlugin: NSObject, FlutterPlugin {
         }
       }
       result(nil)
-    case "danmaku":
-      // PaJiPaJi 第五批：Dart 转发的弹幕条目，原生合成进 PiP 帧。
-      session?.addDanmaku(args["items"] as? [[String: Any]] ?? [])
-      result(nil)
-    case "danmakuClear":
-      session?.clearDanmaku()
-      result(nil)
     case "dispose":
       tearDown()
       result(nil)
@@ -171,28 +164,6 @@ private final class PipSession: NSObject {
     .outputColorSpace: NSNull(),
     .cacheIntermediates: false,
   ])
-  // PaJiPaJi 第五批：PiP 弹幕原生合成。Flutter 弹幕层不在 mpv 纹理里，
-  // 字幕因走 mpv 内嵌渲染才在小窗可见；弹幕由 Dart 转发条目，
-  // 在拷贝帧（30fps/长边960 封顶不变）上用 CoreText 绘制叠加。
-  private struct PipDanmakuItem {
-    let text: String
-    let color: UInt32
-    let mode: Int
-    let start: CFTimeInterval
-    let lane: Int
-  }
-  private let danmakuLock = NSLock()
-  private var danmakuItems: [PipDanmakuItem] = []
-  private var danmakuEnabled = true
-  private var danmakuOffsetY = 0.0
-  private var danmakuRefHeight = 0.0
-  private var danmakuDuration = 7.0
-  private var danmakuStaticDuration = 4.0
-  private var danmakuFontScale = 1.0
-  private var danmakuShowArea = 0.5
-  private var danmakuOpacity = 1.0
-  private var danmakuFrameSize = CGSize.zero
-
   private var pool: CVPixelBufferPool?
   private var poolSize = CGSize.zero
   private var formatDescription: CMVideoFormatDescription?
@@ -290,30 +261,6 @@ private final class PipSession: NSObject {
       duration = CMTime(value: value, timescale: 1000)
     }
     if let value = (args["speed"] as? NSNumber)?.doubleValue { speed = value }
-    if let value = args["danmakuEnabled"] as? Bool { danmakuEnabled = value }
-    if let value = (args["danmakuOffsetY"] as? NSNumber)?.doubleValue {
-      danmakuOffsetY = value
-    }
-    if let value = (args["danmakuRefHeight"] as? NSNumber)?.doubleValue {
-      danmakuRefHeight = value
-    }
-    if let value = (args["danmakuDuration"] as? NSNumber)?.doubleValue, value > 0 {
-      danmakuDuration = value
-    }
-    if let value = (args["danmakuStaticDuration"] as? NSNumber)?.doubleValue,
-      value > 0
-    {
-      danmakuStaticDuration = value
-    }
-    if let value = (args["danmakuFontScale"] as? NSNumber)?.doubleValue, value > 0 {
-      danmakuFontScale = value
-    }
-    if let value = (args["danmakuShowArea"] as? NSNumber)?.doubleValue, value > 0 {
-      danmakuShowArea = min(value, 1)
-    }
-    if let value = (args["danmakuOpacity"] as? NSNumber)?.doubleValue {
-      danmakuOpacity = min(max(value, 0), 1)
-    }
     if let position = (args["position"] as? NSNumber)?.int64Value {
       let isBuffering = args["isBuffering"] as? Bool ?? false
       CMTimebaseSetRateAndAnchorTime(
@@ -455,150 +402,7 @@ private final class PipSession: NSObject {
       )
     }
     ciContext.render(image, to: output)
-    danmakuFrameSize = size
-    if isActive {
-      drawDanmaku(on: output, size: size)
-    }
     return output
-  }
-
-
-  // MARK: Danmaku compositing (PaJiPaJi batch 5)
-
-  func addDanmaku(_ items: [[String: Any]]) {
-    guard danmakuEnabled, !items.isEmpty else { return }
-    let now = CACurrentMediaTime()
-    danmakuLock.lock()
-    defer { danmakuLock.unlock() }
-    let laneCount = Self.danmakuLaneCount(
-      frameSize: danmakuFrameSize,
-      fontScale: danmakuFontScale,
-      showArea: danmakuShowArea
-    )
-    for raw in items {
-      guard let text = raw["text"] as? String, !text.isEmpty else { continue }
-      let color = (raw["color"] as? NSNumber)?.uint32Value ?? 0xFFFFFF
-      let mode = (raw["mode"] as? NSNumber)?.intValue ?? 1
-      // Pick the lane whose last item started longest ago to reduce overlap.
-      var lane = 0
-      var oldest = CFTimeInterval.greatestFiniteMagnitude
-      for candidate in 0..<laneCount {
-        let lastStart =
-          danmakuItems.last(where: { $0.lane == candidate && $0.mode != 4 && $0.mode != 5 })?
-          .start ?? 0
-        if lastStart < oldest {
-          oldest = lastStart
-          lane = candidate
-        }
-      }
-      danmakuItems.append(
-        PipDanmakuItem(text: text, color: color, mode: mode, start: now, lane: lane)
-      )
-    }
-    if danmakuItems.count > 150 {
-      danmakuItems.removeFirst(danmakuItems.count - 150)
-    }
-  }
-
-  func clearDanmaku() {
-    danmakuLock.lock()
-    danmakuItems.removeAll()
-    danmakuLock.unlock()
-  }
-
-  private static func danmakuFontSize(frameSize: CGSize, fontScale: Double) -> CGFloat {
-    let base = min(frameSize.width, frameSize.height)
-    guard base > 0 else { return 24 }
-    return min(max(base * 0.055 * CGFloat(fontScale), 13), 42)
-  }
-
-  private static func danmakuLaneCount(
-    frameSize: CGSize, fontScale: Double, showArea: Double
-  ) -> Int {
-    guard frameSize.height > 0 else { return 6 }
-    let lineHeight = danmakuFontSize(frameSize: frameSize, fontScale: fontScale) * 1.4
-    return max(1, Int(frameSize.height * CGFloat(showArea) / lineHeight))
-  }
-
-  /// Draws active danmaku over the copied PiP frame. Runs on `frameQueue`
-  /// at the existing 30fps / 960px caps; only while PiP is active.
-  private func drawDanmaku(on pixelBuffer: CVPixelBuffer, size: CGSize) {
-    guard danmakuEnabled else { return }
-    let now = CACurrentMediaTime()
-    let scrollDuration = danmakuDuration / max(speed, 0.25)
-    let staticDuration = danmakuStaticDuration / max(speed, 0.25)
-    danmakuLock.lock()
-    danmakuItems.removeAll {
-      now - $0.start > (($0.mode == 4 || $0.mode == 5) ? staticDuration : scrollDuration)
-    }
-    let items = danmakuItems
-    danmakuLock.unlock()
-    guard !items.isEmpty else { return }
-
-    let width = Int(size.width)
-    let height = Int(size.height)
-    guard width > 0, height > 0 else { return }
-    CVPixelBufferLockBaseAddress(pixelBuffer, [])
-    defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, []) }
-    guard let base = CVPixelBufferGetBaseAddress(pixelBuffer),
-      let context = CGContext(
-        data: base,
-        width: width,
-        height: height,
-        bitsPerComponent: 8,
-        bytesPerRow: CVPixelBufferGetBytesPerRow(pixelBuffer),
-        space: CGColorSpaceCreateDeviceRGB(),
-        bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
-          | CGBitmapInfo.byteOrder32Little.rawValue
-      )
-    else { return }
-    UIGraphicsPushContext(context)
-    defer { UIGraphicsPopContext() }
-
-    let fontSize = Self.danmakuFontSize(frameSize: size, fontScale: danmakuFontScale)
-    let lineHeight = fontSize * 1.4
-    // Offset is in logical px against the phone screen height; scale it
-    // into the PiP frame so the position matches the in-app placement.
-    let offset =
-      danmakuRefHeight > 0
-      ? CGFloat(danmakuOffsetY) * size.height / CGFloat(danmakuRefHeight) : 0
-    let font = UIFont.boldSystemFont(ofSize: fontSize)
-    for item in items {
-      let elapsed = now - item.start
-      let red = CGFloat((item.color >> 16) & 0xFF) / 255
-      let green = CGFloat((item.color >> 8) & 0xFF) / 255
-      let blue = CGFloat(item.color & 0xFF) / 255
-      let attributes: [NSAttributedString.Key: Any] = [
-        .font: font,
-        .foregroundColor: UIColor(
-          red: red, green: green, blue: blue, alpha: CGFloat(danmakuOpacity)
-        ),
-        .strokeColor: UIColor.black.withAlphaComponent(
-          0.85 * CGFloat(danmakuOpacity)
-        ),
-        .strokeWidth: -4.0,
-      ]
-      let text = item.text as NSString
-      let textSize = text.size(withAttributes: attributes)
-      let x: CGFloat
-      var yTop: CGFloat
-      switch item.mode {
-      case 5:  // top
-        x = (size.width - textSize.width) / 2
-        yTop = CGFloat(item.lane % 3) * lineHeight + offset
-      case 4:  // bottom
-        x = (size.width - textSize.width) / 2
-        yTop = size.height - CGFloat(item.lane % 3 + 1) * lineHeight + offset
-      default:  // scroll
-        let progress = CGFloat(elapsed / scrollDuration)
-        x = size.width - progress * (size.width + textSize.width)
-        yTop = CGFloat(item.lane) * lineHeight + offset
-      }
-      yTop = min(max(yTop, 0), max(size.height - lineHeight, 0))
-      // CGContext origin is bottom-left; convert from top-based layout.
-      let y = size.height - yTop - textSize.height
-      text.draw(at: CGPoint(x: x, y: y), withAttributes: attributes)
-    }
   }
 
   private func makeSampleBuffer(_ pixelBuffer: CVPixelBuffer) -> CMSampleBuffer? {

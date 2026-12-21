@@ -966,8 +966,12 @@ class _LiveDanmakuState extends State<LiveDanmaku> {
     final option = DanmakuOptions.get(notFullscreen: widget.notFullscreen);
     return ValueListenableBuilder<double>(
       valueListenable: DanmakuOptions.danmakuOffsetY,
-      builder: (context, offsetY, child) =>
-          Transform.translate(offset: Offset(0, offsetY), child: child),
+      builder: (context, offsetY, child) => Obx(
+        () => Transform.translate(
+          offset: Offset(0, plPlayerController.effDanmakuOffsetY),
+          child: child,
+        ),
+      ),
       child: DanmakuScreen<DanmakuExtra>(
         createdController: (e) => widget.liveRoomController.danmakuController =
             plPlayerController.danmakuController = e,

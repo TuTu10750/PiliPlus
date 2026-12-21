@@ -64,6 +64,8 @@ mixin HeaderMixin<T extends StatefulWidget> on State<T> {
 
     final isFullScreen = this.isFullScreen;
 
+    // 第五批：弹幕设置面板打开期间预览弹幕偏移，关后回默认（PiP 生效）
+    plPlayerController.picturePreview.value = true;
     showBottomSheet_(
       (context, setState) {
         final theme = Theme.of(context);
@@ -512,9 +514,10 @@ mixin HeaderMixin<T extends StatefulWidget> on State<T> {
           ),
         );
       },
-    )?.whenComplete(
-      () => DanmakuOptions.save(plPlayerController.danmakuOpacity.value),
-    );
+    )?.whenComplete(() {
+      plPlayerController.picturePreview.value = false;
+      DanmakuOptions.save(plPlayerController.danmakuOpacity.value);
+    });
   }
 }
 

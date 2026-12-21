@@ -927,6 +927,9 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   /// 滑杆边拖边实时预览，与设置页同一存储双向同步。
   void _showPictureSettings() {
     plPlayerController.controls = true;
+    // 第五批：面板打开期间临时预览画面设置，关面板后若不在 PiP
+    // 回默认比例，存储值进 PiP 时生效。
+    plPlayerController.picturePreview.value = true;
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.black.withValues(alpha: 0.72),
@@ -1027,9 +1030,9 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                         valueText:
                             '×${plPlayerController.videoStretchX.value.toStringAsFixed(2)}',
                         value: plPlayerController.videoStretchX.value,
-                        min: 0.5,
-                        max: 2.0,
-                        divisions: 30,
+                        min: 0.3,
+                        max: 3.0,
+                        divisions: 54,
                         onChanged: (v) =>
                             plPlayerController.setVideoStretch(x: v),
                       ),
@@ -1040,9 +1043,9 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                         valueText:
                             '×${plPlayerController.videoStretchY.value.toStringAsFixed(2)}',
                         value: plPlayerController.videoStretchY.value,
-                        min: 0.5,
-                        max: 2.0,
-                        divisions: 30,
+                        min: 0.3,
+                        max: 3.0,
+                        divisions: 54,
                         onChanged: (v) =>
                             plPlayerController.setVideoStretch(y: v),
                       ),
@@ -1053,9 +1056,9 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                         valueText:
                             '${plPlayerController.videoOffsetY.value.toStringAsFixed(0)}px',
                         value: plPlayerController.videoOffsetY.value,
-                        min: -300,
-                        max: 300,
-                        divisions: 60,
+                        min: -600,
+                        max: 600,
+                        divisions: 120,
                         onChanged: plPlayerController.setVideoOffsetY,
                       ),
                     ),
@@ -1105,7 +1108,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
           ),
         );
       },
-    );
+    ).whenComplete(() => plPlayerController.picturePreview.value = false);
   }
 
   void _onPanStart(ScaleStartDetails details) {
@@ -1596,7 +1599,8 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
 
     final child = Stack(
       // PaJiPaJi 第五批：弹幕下移可达 +600px，超出播放器区域的部分
-      // 不能被 Stack 默认 hardEdge 裁掉；控制条自带 ClipRect 不受影响。
+      // 不能被 Stack 默认 hardEdge 裁掉（PiP 小窗里被挡住的根因之一）；
+      // 控制条自带 ClipRect 不受影响。
       clipBehavior: Clip.none,
       fit: StackFit.passthrough,
       children: <Widget>[
@@ -2281,12 +2285,12 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
               final videoFit = plPlayerController.videoFit.value;
               return Transform.translate(
                 // PaJiPaJi: 画面上下移动，只移动视频层
-                offset: Offset(0, plPlayerController.videoOffsetY.value),
+                offset: Offset(0, plPlayerController.effVideoOffsetY),
                 child: Transform(
                 alignment: Alignment.center,
                 transform: Matrix4.diagonal3Values(
-                  plPlayerController.videoStretchX.value,
-                  plPlayerController.videoStretchY.value,
+                  plPlayerController.effVideoStretchX,
+                  plPlayerController.effVideoStretchY,
                   1,
                 ),
                 child: Transform.flip(

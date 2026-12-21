@@ -362,16 +362,16 @@ List<SettingsModel> get playSettings => [
       setKey: SettingBoxKey.pipDownscale,
       defaultVal: true,
     ),
-  if (Platform.isIOS)
-    const SwitchModel(
-      title: '画中画显示弹幕',
-      subtitle:
-          '小窗里也显示弹幕（原生合成进小窗画面，弹幕位置偏移同步生效）；'
-          '会增加一点小窗功耗，关闭恢复省电（停弹幕、直播停解析）',
-      leading: Icon(Icons.subtitles_outlined),
-      setKey: SettingBoxKey.pipShowDanmaku,
-      defaultVal: true,
-    ),
+  const SwitchModel(
+    title: '画面设置仅画中画生效',
+    subtitle:
+        '拉伸/画面上下移动/弹幕偏移只在画中画（含 LiveContainer 全局小窗）'
+        '时生效，App 内观看保持默认比例；播放器面板打开时临时预览。'
+        '关闭则全程生效',
+    leading: Icon(Icons.picture_in_picture_alt_outlined),
+    setKey: SettingBoxKey.pipOnlyPicture,
+    defaultVal: true,
+  ),
   NormalModel(
     title: '画面横向拉伸',
     leading: const Icon(Icons.swap_horiz_outlined),
@@ -554,16 +554,16 @@ Future<void> _showStretchDialog(
     context: context,
     builder: (context) => SliderDialog(
       title: Text(isX ? '画面横向拉伸' : '画面纵向拉伸'),
-      min: 0.5,
-      max: 2.0,
-      divisions: 30,
+      min: 0.3,
+      max: 3.0,
+      divisions: 54,
       precise: 2,
       value: isX ? Pref.videoStretchX : Pref.videoStretchY,
       suffix: '×',
     ),
   );
   if (res != null) {
-    final v = res.clamp(0.5, 2.0);
+    final v = res.clamp(0.3, 3.0);
     PlPlayerController.instance?.setVideoStretch(
       x: isX ? v : null,
       y: isX ? null : v,
@@ -584,16 +584,16 @@ Future<void> _showOffsetYDialog(
     context: context,
     builder: (context) => SliderDialog(
       title: const Text('画面上下移动'),
-      min: -300,
-      max: 300,
-      divisions: 60,
+      min: -600,
+      max: 600,
+      divisions: 120,
       precise: 0,
       value: Pref.videoOffsetY,
       suffix: 'px',
     ),
   );
   if (res != null) {
-    final v = res.clamp(-300.0, 300.0);
+    final v = res.clamp(-600.0, 600.0);
     PlPlayerController.instance?.setVideoOffsetY(v);
     await GStorage.setting.put(SettingBoxKey.videoOffsetY, v);
     setState();

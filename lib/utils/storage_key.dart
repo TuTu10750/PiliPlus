@@ -212,7 +212,7 @@ abstract final class SettingBoxKey {
       enableShowLiveDanmaku = 'enableShowLiveDanmaku',
       pipNoDanmaku = 'pipNoDanmaku',
       pipDownscale = 'pipDownscale',
-      pipShowDanmaku = 'pipShowDanmaku',
+      pipOnlyPicture = 'pipOnlyPicture',
       showVipDanmaku = 'showVipDanmaku',
       mergeDanmaku = 'mergeDanmaku',
       danmakuWeight = 'danmakuWeight',
