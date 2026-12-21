@@ -195,6 +195,15 @@ class PlPlayerController
   final RxBool picturePreview = false.obs;
   final RxBool manualPipStretchArmed = Pref.manualPipStretchArmed.obs;
   final RxBool manualDelayedActive = false.obs;
+
+  /// 第十四批：竖屏视频不拉伸开关（默认开，持久化）。
+  final RxBool verticalNoStretch = Pref.verticalNoStretch.obs;
+
+  void setVerticalNoStretch(bool v) {
+    verticalNoStretch.value = v;
+    setting.put(SettingBoxKey.verticalNoStretch, v);
+    _refreshPipVf();
+  }
   Timer? _manualDelayTimer;
 
   void setManualPipStretchArmed(bool armed) {
@@ -381,12 +390,37 @@ class PlPlayerController
       // 信号全不可见时走关面板延时应用这一路。
       manualDelayedActive.value;
 
-  double get effVideoStretchX =>
-      pictureSettingsActive ? videoStretchX.value : 1.0;
-  double get effVideoStretchY =>
-      pictureSettingsActive ? videoStretchY.value : 1.0;
-  double get effVideoOffsetY =>
-      pictureSettingsActive ? videoOffsetY.value : 0.0;
+  /// 视频宽高比（宽/高）；尺寸未知返回 null，按横版旧行为处理。
+  double? get videoAspect {
+    final state = _videoPlayerController?.state;
+    final w = (state != null && state.width != 0) ? state.width : width;
+    final h = (state != null && state.height != 0) ? state.height : height;
+    if (w == null || h == null || w == 0 || h == 0) return null;
+    return w / h;
+  }
+
+  /// 第十四批：竖版/方版（宽高比<=1）且开关开时不套拉伸与上下
+  /// 移动，完整显示不裁切；横版照常。防挡蒙版读同一组 eff 值，
+  /// 自动对齐不回归。自家 PiP vf 同样读 eff 值，一并收敛。
+  bool get _stretchSuppressedForVertical {
+    if (!verticalNoStretch.value) return false;
+    final aspect = videoAspect;
+    if (aspect != null) return aspect <= 1.0;
+    return _isVertical;
+  }
+
+  double get effVideoStretchX => pictureSettingsActive &&
+          !_stretchSuppressedForVertical
+      ? videoStretchX.value
+      : 1.0;
+  double get effVideoStretchY => pictureSettingsActive &&
+          !_stretchSuppressedForVertical
+      ? videoStretchY.value
+      : 1.0;
+  double get effVideoOffsetY => pictureSettingsActive &&
+          !_stretchSuppressedForVertical
+      ? videoOffsetY.value
+      : 0.0;
 
   /// 弹幕偏移全程生效，不受 PiP 门控。
   double get effDanmakuOffsetY => DanmakuOptions.danmakuOffsetY.value;

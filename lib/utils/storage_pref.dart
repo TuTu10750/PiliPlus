@@ -724,6 +724,12 @@ abstract final class Pref {
   static bool get manualPipStretchArmed =>
       _setting.get(SettingBoxKey.manualPipStretchArmed, defaultValue: false);
 
+  /// PaJiPaJi 第十四批：竖屏/方版视频不套小窗拉伸（纵向拉伸会把
+  /// 竖屏上下裁掉只剩中间一段），完整显示不裁切；横版照常拉伸。
+  /// 默认开，可关（关=所有视频都套拉伸，旧行为）。
+  static bool get verticalNoStretch =>
+      _setting.get(SettingBoxKey.verticalNoStretch, defaultValue: true);
+
   /// PaJiPaJi 第六批：PiP 状态调试角标，默认关。
   static bool get pipDebugOverlay =>
       _setting.get(SettingBoxKey.pipDebugOverlay, defaultValue: false);

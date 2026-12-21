@@ -200,6 +200,7 @@ class _PlDanmakuState extends State<PlDanmaku> {
               c.videoOffsetY.value;
               c.flipX.value;
               c.flipY.value;
+              c.verticalNoStretch.value;
               return ClipPath(
                 clipper: _DanmakuMaskClipper(
                   frame,

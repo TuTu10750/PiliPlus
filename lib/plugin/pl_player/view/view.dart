@@ -1146,6 +1146,41 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                         ],
                       ),
                     ),
+                    // PaJiPaJi 第十四批: 竖屏视频不拉伸开关，默认开
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '竖屏视频不拉伸',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 13,
+                                ),
+                              ),
+                              Text(
+                                '竖版/方版视频小窗完整显示不裁切；'
+                                '横版照常拉伸填小窗',
+                                style: TextStyle(
+                                  color: Colors.white54,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Switch(
+                          value:
+                              plPlayerController.verticalNoStretch.value,
+                          onChanged: (v) {
+                            plPlayerController.setVerticalNoStretch(v);
+                            setSheetState(() {});
+                          },
+                        ),
+                      ],
+                    ),
                     sliderRow(
                       label: '弹幕量',
                       valueText: DanmakuOptions.danmakuMaxCount <= 0

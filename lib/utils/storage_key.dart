@@ -215,6 +215,7 @@ abstract final class SettingBoxKey {
       lowTempWatch = 'lowTempWatch',
       pipOnlyPicture = 'pipOnlyPicture',
       manualPipStretchArmed = 'manualPipStretchArmed',
+      verticalNoStretch = 'verticalNoStretch',
       pipDebugOverlay = 'pipDebugOverlay',
       showVipDanmaku = 'showVipDanmaku',
       mergeDanmaku = 'mergeDanmaku',
