@@ -193,12 +193,14 @@ class PlPlayerController
   ///     画面即解除延时拉伸、恢复默认，预备开关保持打开。
   final RxBool pipWindowActive = false.obs;
   final RxBool picturePreview = false.obs;
-  final RxBool manualPipStretchArmed = false.obs;
+  final RxBool manualPipStretchArmed = Pref.manualPipStretchArmed.obs;
   final RxBool manualDelayedActive = false.obs;
   Timer? _manualDelayTimer;
 
   void setManualPipStretchArmed(bool armed) {
     manualPipStretchArmed.value = armed;
+    // 持久化：可常驻开启，重启不丢。
+    setting.put(SettingBoxKey.manualPipStretchArmed, armed);
     if (!armed) {
       _manualDelayTimer?.cancel();
       manualDelayedActive.value = false;
@@ -272,6 +274,19 @@ class PlPlayerController
     }
     if (Pref.bgDebugLog) {
       debugPrint('[PaJiPaJi-pip] ${pipDebugInfo.value}');
+    }
+    // 第十二批治发热：低功耗渲染档由小窗信号统一驱动。此前
+    // _applyPipHeatSaving 只由自家系统 PiP 回调触发，LC 全局
+    // 小窗下从没走过——客体全屏全分辨率渲染+弹幕全速，宿主再
+    // 捕获缩放，双份开销（爸爸反馈挂小窗发热卡顿）。现在任一
+    // 小窗信号（lc/bg/small/own）或手动延时命中即切低功耗档：
+    // mpv vf 源降档长边封顶 960（与拉伸 vf 同一条合并计算，
+    // 全局小窗拉伸走 Transform、vf 只降档不打架）+ 停超分；
+    // 信号清除回 App 自动恢复。开关 Pref.pipDownscale 可调。
+    if (pipWindowActive.value || manualDelayedActive.value) {
+      _applyPipHeatSaving();
+    } else {
+      _restorePipHeatSaving();
     }
   }
 
@@ -692,7 +707,12 @@ class PlPlayerController
             .onError((_, _) {}),
       );
     }
-    danmakuController?.pause();
+    // 弹幕 Ticker 只在自家系统 PiP 停（弹幕本就不进 PiP 帧）；
+    // LC 全局小窗整窗捕获、爸爸要看弹幕，不停弹幕，靠源降档
+    // +停超分省电，弹幕量仍由爸爸的滑杆管。
+    if (_pipOwnActive) {
+      danmakuController?.pause();
+    }
   }
 
   /// PaJiPaJi 第六批：PiP vf 合并计算。iOS 自家系统 PiP 只拷 mpv

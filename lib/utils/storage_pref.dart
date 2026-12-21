@@ -702,6 +702,12 @@ abstract final class Pref {
   static bool get pipOnlyPicture =>
       _setting.get(SettingBoxKey.pipOnlyPicture, defaultValue: true);
 
+  /// PaJiPaJi 第十二批：画中画自动拉伸（预备）开关持久化，
+  /// 爸爸确认可常驻开启、重启不丢；默认关，打开后 App 内正常
+  /// 比例、开 LC 画中画自动拉伸、回 App 恢复。
+  static bool get manualPipStretchArmed =>
+      _setting.get(SettingBoxKey.manualPipStretchArmed, defaultValue: false);
+
   /// PaJiPaJi 第六批：PiP 状态调试角标，默认关。
   static bool get pipDebugOverlay =>
       _setting.get(SettingBoxKey.pipDebugOverlay, defaultValue: false);

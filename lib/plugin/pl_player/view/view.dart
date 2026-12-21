@@ -1117,14 +1117,15 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  '小窗拉伸预备',
+                                  '画中画自动拉伸（预备）',
                                   style: TextStyle(
                                     color: Colors.white,
                                     fontSize: 13,
                                   ),
                                 ),
                                 Text(
-                                  '打开后 App 内不拉伸；开小窗自动拉伸，'
+                                  '可常开、重启不丢。App 内正常比例，'
+                                  '开画中画自动拉伸，回 App 恢复；'
                                   '认不出小窗时关面板 4 秒后拉伸，'
                                   '回 App 点一下画面恢复',
                                   style: TextStyle(
