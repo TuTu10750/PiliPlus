@@ -212,6 +212,7 @@ abstract final class SettingBoxKey {
       enableShowLiveDanmaku = 'enableShowLiveDanmaku',
       pipNoDanmaku = 'pipNoDanmaku',
       pipDownscale = 'pipDownscale',
+      lowTempWatch = 'lowTempWatch',
       pipOnlyPicture = 'pipOnlyPicture',
       manualPipStretchArmed = 'manualPipStretchArmed',
       pipDebugOverlay = 'pipDebugOverlay',

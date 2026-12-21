@@ -363,6 +363,16 @@ List<SettingsModel> get playSettings => [
       defaultVal: true,
     ),
   const SwitchModel(
+    title: '低温观看（App 内）',
+    subtitle:
+        'App 内观看保持低温：画质上限封顶1080P高码率、弹幕同屏'
+        '封顶150，超分默认关；关掉恢复原画质上限与弹幕量，'
+        '播放中手动切画质不受影响',
+    leading: Icon(Icons.thermostat_outlined),
+    setKey: SettingBoxKey.lowTempWatch,
+    defaultVal: true,
+  ),
+  const SwitchModel(
     title: '画面调整仅画中画生效',
     subtitle:
         '横纵拉伸/画面上下移动只在画中画（含 LiveContainer 全局小窗）'

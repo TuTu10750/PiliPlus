@@ -36,7 +36,13 @@ abstract final class DanmakuOptions {
   /// 同屏数按弹幕时长窗口估算（canvas_danmaku 无同屏计数 API）。
   /// 返回 false 时调用方丢弃该条弹幕（直播聊天列表不受影响）。
   static bool allowDanmaku() {
-    final max = danmakuMaxCount;
+    var max = danmakuMaxCount;
+    // 第十二批前台低温档：低温观看开时弹幕同屏封顶 150
+    // （不限流时热门视频弹幕绘制是前台发热次要项）；爸爸滑杆
+    // 设更小值仍按滑杆，关低温观看恢复不限/原值。
+    if (Pref.lowTempWatch && (max <= 0 || max > 150)) {
+      max = 150;
+    }
     if (max <= 0) return true;
     final now = DateTime.now().millisecondsSinceEpoch;
     final windowMs = (danmakuDuration * 1000).round().clamp(1000, 30000);

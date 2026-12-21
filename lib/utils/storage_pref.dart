@@ -225,10 +225,26 @@ abstract final class Pref {
 
   // PaJiPaJi 治发热：WiFi 默认画质上限 8K -> 4K（仅新装默认值，
   // 老用户存量不覆盖，设置里仍可调回 8K）。
-  static int get defaultVideoQa => _setting.get(
-    SettingBoxKey.defaultVideoQa,
-    defaultValue: VideoQuality.super4K.code,
-  );
+  static int get defaultVideoQa {
+    final stored = _setting.get(
+      SettingBoxKey.defaultVideoQa,
+      defaultValue: VideoQuality.super4K.code,
+    );
+    // PaJiPaJi 第十二批前台低温档：低温观看开时 WiFi 画质上限
+    // 封顶 1080P 高码率（手机屏与 4K 观感差很小，解码/合成
+    // 开销差一截）；存量设置不覆盖，关低温观看即恢复原上限，
+    // 播放中手动切画质不受影响。
+    if (lowTempWatch && stored > VideoQuality.high1080plus.code) {
+      return VideoQuality.high1080plus.code;
+    }
+    return stored;
+  }
+
+  /// PaJiPaJi 第十二批：低温观看（App 内前台档），默认开。
+  /// 画质上限封顶 1080P 高码率 + 弹幕同屏封顶 150；超分默认
+  /// 本就关。关掉恢复原设置，存量值不被覆盖。
+  static bool get lowTempWatch =>
+      _setting.get(SettingBoxKey.lowTempWatch, defaultValue: true);
 
   static int get defaultVideoQaCellular => _setting.get(
     SettingBoxKey.defaultVideoQaCellular,
