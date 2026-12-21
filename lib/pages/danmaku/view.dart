@@ -9,6 +9,7 @@ import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/danmaku_options.dart';
 import 'package:PiliPlus/utils/danmaku_utils.dart';
 import 'package:canvas_danmaku/canvas_danmaku.dart';
+import 'package:get/get.dart' show Obx;
 import 'package:material_ui/material_ui.dart';
 
 /// 传入播放器控制器，监听播放进度，加载对应弹幕
@@ -180,11 +181,37 @@ class _PlDanmakuState extends State<PlDanmaku> {
     );
     // PaJiPaJi 第十三批: 防挡裁剪在偏移变换外层，蒙版始终对齐
     // 视频画面，弹幕下移后仍按人物轮廓裁剪；无蒙版不裁剪。
+    // 第十四批: 小窗拉伸后人物被画面变换搬走，裁剪轮廓须套同一套
+    // 画面变换（中心拉伸+上下移动+翻转）才贴合显示中的人物；
+    // 弹幕自身偏移仍独立计算，不进蒙版变换。Obx 内逐个读相关
+    // observable（第十一批教训：Obx 内无 observable 会抛异常整屏灰）。
     return ValueListenableBuilder<DanmakuMaskFrame?>(
       valueListenable: DanmakuMaskService.current,
       builder: (context, frame, child) => frame == null
           ? child!
-          : ClipPath(clipper: _DanmakuMaskClipper(frame), child: child),
+          : Obx(() {
+              final c = playerController;
+              // 明确读全部相关 Rx，保证拉伸/移动/门控变化时重裁
+              c.pipWindowActive.value;
+              c.picturePreview.value;
+              c.manualDelayedActive.value;
+              c.videoStretchX.value;
+              c.videoStretchY.value;
+              c.videoOffsetY.value;
+              c.flipX.value;
+              c.flipY.value;
+              return ClipPath(
+                clipper: _DanmakuMaskClipper(
+                  frame,
+                  stretchX: c.effVideoStretchX,
+                  stretchY: c.effVideoStretchY,
+                  offsetY: c.effVideoOffsetY,
+                  flipX: c.flipX.value,
+                  flipY: c.flipY.value,
+                ),
+                child: child,
+              );
+            }),
       child: ValueListenableBuilder<double>(
       valueListenable: DanmakuOptions.danmakuOffsetY,
       // 弹幕偏移全程生效（爸爸定版口径，不门控）
@@ -208,10 +235,26 @@ class _PlDanmakuState extends State<PlDanmaku> {
 }
 
 /// 蒙版 viewBox 坐标按 contain 缩放居中到弹幕层尺寸
-/// （全屏黑边时蒙版只覆盖视频画面区域）。
+/// （全屏黑边时蒙版只覆盖视频画面区域），再套与视频层完全一致的
+/// 画面变换：Transform.translate(0, offsetY) ∘ 中心拉伸 ∘ 中心翻转
+/// （见 pl_player view 的 _videoWidget）。App 内无拉伸时
+/// stretch=1/offsetY=0，退化为第十三批原行为。
+/// 自家系统 PiP 拉伸走 mpv vf、弹幕不进 PiP 帧，此处不涉及。
 class _DanmakuMaskClipper extends CustomClipper<Path> {
   final DanmakuMaskFrame frame;
-  const _DanmakuMaskClipper(this.frame);
+  final double stretchX;
+  final double stretchY;
+  final double offsetY;
+  final bool flipX;
+  final bool flipY;
+  const _DanmakuMaskClipper(
+    this.frame, {
+    required this.stretchX,
+    required this.stretchY,
+    required this.offsetY,
+    required this.flipX,
+    required this.flipY,
+  });
 
   @override
   Path getClip(Size size) {
@@ -221,12 +264,31 @@ class _DanmakuMaskClipper extends CustomClipper<Path> {
         : size.height / vb.height;
     final dx = (size.width - vb.width * scale) / 2;
     final dy = (size.height - vb.height * scale) / 2;
-    final matrix = Matrix4.diagonal3Values(scale, scale, 1)
+    final contain = Matrix4.diagonal3Values(scale, scale, 1)
       ..setTranslationRaw(dx, dy, 0);
+    final cx = size.width / 2;
+    final cy = size.height / 2;
+    // p' = T(0,offsetY) · T(c) · S(stretch·flip) · T(-c) · contain · p
+    final matrix = Matrix4.translationValues(0, offsetY, 0)
+      ..multiply(Matrix4.translationValues(cx, cy, 0))
+      ..multiply(
+        Matrix4.diagonal3Values(
+          stretchX * (flipX ? -1 : 1),
+          stretchY * (flipY ? -1 : 1),
+          1,
+        ),
+      )
+      ..multiply(Matrix4.translationValues(-cx, -cy, 0))
+      ..multiply(contain);
     return frame.path.transform(matrix.storage);
   }
 
   @override
   bool shouldReclip(_DanmakuMaskClipper oldClipper) =>
-      oldClipper.frame.timeMs != frame.timeMs;
+      oldClipper.frame.timeMs != frame.timeMs ||
+      oldClipper.stretchX != stretchX ||
+      oldClipper.stretchY != stretchY ||
+      oldClipper.offsetY != offsetY ||
+      oldClipper.flipX != flipX ||
+      oldClipper.flipY != flipY;
 }
