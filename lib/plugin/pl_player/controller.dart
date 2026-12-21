@@ -197,7 +197,11 @@ class PlPlayerController
         '移:${effVideoOffsetY.toStringAsFixed(0)} '
         '信号:${_pipOwnActive ? 'own ' : ''}'
         '${_pipWindowSmall ? 'small ' : ''}'
-        '${_pipBackground ? 'bg' : ''}';
+        '${_pipBackground ? 'bg' : ''} '
+        // PaJiPaJi 第八批：灰遮罩定位——截图时看 SmartDialog 是否
+        // 残留、当前路由是什么，区分遮罩来源。
+        'dlg:${SmartDialog.checkExist()} '
+        'route:${Get.routing.current}';
     if (Pref.bgDebugLog) {
       debugPrint('[PaJiPaJi-pip] ${pipDebugInfo.value}');
     }

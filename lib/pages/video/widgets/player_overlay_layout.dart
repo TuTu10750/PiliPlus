@@ -90,7 +90,10 @@ class PlayerOverlayLayout
     BuildContext context,
     _RenderPlayerOverlayLayout renderObject,
   ) {
-    renderObject.color = color;
+    renderObject
+      ..color = color
+      ..onPlay = onPlay
+      ..onScrollRatioChanged = onScrollRatioChanged;
   }
 }
 
@@ -103,21 +106,30 @@ class _RenderPlayerOverlayLayout extends RenderBox
   _RenderPlayerOverlayLayout({
     required this._color,
     required VoidCallback onPlay,
-    required this._onScrollRatioChanged,
-  }) : _paint = Paint()
+    required ValueChanged<double> onScrollRatioChanged,
+  }) : _onScrollRatioChanged = onScrollRatioChanged,
+       _paint = Paint()
          ..color = _color
          ..isAntiAlias = false {
     _tapGestureRecognizer = TapGestureRecognizer()..onTap = onPlay;
   }
 
+  set onPlay(VoidCallback value) => _tapGestureRecognizer.onTap = value;
+
   bool _invisible = true;
   double _scrollRatio = 0.0;
-  final ValueChanged<double> _onScrollRatioChanged;
+  ValueChanged<double> _onScrollRatioChanged;
+  set onScrollRatioChanged(ValueChanged<double> value) =>
+      _onScrollRatioChanged = value;
+
   void _updateScrollRatio(double scrollRatio) {
     if (_scrollRatio == scrollRatio) return;
 
     _scrollRatio = scrollRatio;
     _invisible = scrollRatio <= 0;
+    // PaJiPaJi 第八批：可见性变化必须重绘，否则旧 OpacityLayer
+    // 残留合成，整屏灰蒙蒙且控制条被压在下面（真机实锤）。
+    markNeedsPaint();
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => _onScrollRatioChanged(scrollRatio),
     );
@@ -191,10 +203,20 @@ class _RenderPlayerOverlayLayout extends RenderBox
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    if (_invisible) return;
+    // PaJiPaJi 第八批根因：此前 pushOpacity 的返回值没有赋给 layer，
+    // 且不可见时直接 return 不清 layer。旧 OpacityLayer（整屏
+    // surface 半透明矩形）残留在合成树里永不移除，滚动回顶部/
+    // 进全屏/回前台后整屏灰蒙蒙（截图黑边变中灰=浅色层，
+    // 不是黑色 modal barrier，第七批定层错误）。正确写法与
+    // _RenderFlexibleSpaceHeaderOpacity 一致：保存 layer，
+    // 不可见时 layer = null。
+    if (_invisible) {
+      layer = null;
+      return;
+    }
 
     if (_scrollRatio > 0) {
-      context.pushOpacity(
+      layer = context.pushOpacity(
         offset,
         (_scrollRatio * 255.0).round().clamp(0, 255),
         _onPaint,
@@ -210,6 +232,7 @@ class _RenderPlayerOverlayLayout extends RenderBox
 
   @override
   void dispose() {
+    layer = null;
     _tapGestureRecognizer
       ..onTap = null
       ..dispose();
@@ -230,6 +253,9 @@ class _RenderPlayerOverlayLayout extends RenderBox
       final isHit = onHitTest(child, result, position: position);
       if (isHit) return true;
     }
-    return true;
+    // PaJiPaJi 第八批保险丝：此前可见时整屏 return true 吞全部
+    // 触摸，播放器手势/控制条唤出全被挡。覆盖层只占顶部工具栏
+    // 高度，工具栏以下触摸必须穿透给播放器。
+    return position.dy <= _kMinHeight;
   }
 }
