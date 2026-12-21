@@ -205,7 +205,13 @@ class PlPlayerController
         // PaJiPaJi 第八批：灰遮罩定位——截图时看 SmartDialog 是否
         // 残留、当前路由是什么，区分遮罩来源。
         'dlg:${SmartDialog.checkExist()} '
-        'route:${Get.routing.current}';
+        'route:${Get.routing.current} '
+        'ctl:${showControls.value} fs:${isFullScreen.value} '
+        'diag[win:${Pref.diagNoWindowDetect ? 'off' : 'on'} '
+        'clip:${Pref.diagClipHardEdge ? 'hard' : 'none'} '
+        'vf:${Pref.diagNoPipVf ? 'off' : 'on'} '
+        'gate:${Pref.diagNoGate ? 'off' : 'on'} '
+        'dm:${Pref.diagNoDanmaku ? 'off' : 'on'}]';
     if (Pref.bgDebugLog) {
       debugPrint('[PaJiPaJi-pip] ${pipDebugInfo.value}');
     }
@@ -230,6 +236,12 @@ class PlPlayerController
         '${win.height.toStringAsFixed(0)}';
     _pipDisplaySize = '${disp.width.toStringAsFixed(0)}x'
         '${disp.height.toStringAsFixed(0)}';
+    // 第十批诊断：默认禁用窗口尺寸检测（只记尺寸供角标）
+    if (Pref.diagNoWindowDetect) {
+      _pipWindowSmall = false;
+      _updatePipWindowActive();
+      return;
+    }
     // 横竖屏时窗口与屏幕同为旋转后尺寸；若宿主报未旋转屏幕尺寸，
     // 用长短边对齐再算比例，避免误判。
     final winLong = win.width > win.height ? win.width : win.height;
@@ -252,7 +264,10 @@ class PlPlayerController
   }
 
   bool get pictureSettingsActive =>
-      !Pref.pipOnlyPicture || pipWindowActive.value || picturePreview.value;
+      Pref.diagNoGate ||
+      !Pref.pipOnlyPicture ||
+      pipWindowActive.value ||
+      picturePreview.value;
 
   double get effVideoStretchX =>
       pictureSettingsActive ? videoStretchX.value : 1.0;
@@ -589,6 +604,8 @@ class PlPlayerController
   /// 全局 PiP 捕获整窗，Transform 已生效，不走这里（_pipOwnActive
   /// 为假时拉伸因子取 1，只做降档）。
   void _applyPipVf() {
+    // 第十批诊断：默认禁用 PiP vf（拉伸/降档都不动 mpv vf）
+    if (Pref.diagNoPipVf) return;
     final player = _videoPlayerController;
     if (player == null) return;
     try {
