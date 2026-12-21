@@ -1,1 +1,1 @@
-retrigger batch10 run23 queued >25min 2026-12-21
+retrigger batch10 run24 queued 2026-12-21 second
