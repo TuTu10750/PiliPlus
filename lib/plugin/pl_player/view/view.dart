@@ -956,7 +956,6 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
 
   Widget _buildPicturePanel() {
     final sheetContext = context;
-    {
         Widget sliderRow({
           required String label,
           required String valueText,
@@ -1132,7 +1131,6 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
           ),
           ),
         );
-    }
   }
 
   void _onPanStart(ScaleStartDetails details) {
