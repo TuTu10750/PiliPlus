@@ -4,6 +4,7 @@ import 'dart:io' show Platform;
 import 'dart:math' show max, min;
 import 'dart:ui' as ui;
 
+import 'package:PiliPlus/build_config.dart';
 import 'package:PiliPlus/common/assets.dart';
 import 'package:PiliPlus/http/browser_ua.dart';
 import 'package:PiliPlus/http/constants.dart';
@@ -190,6 +191,9 @@ class PlPlayerController
     pipWindowActive.value =
         _pipOwnActive || _pipWindowSmall || _pipBackground;
     pipDebugInfo.value =
+        // PaJiPaJi 第九批：角标带构建号，截图可确认装的是新包；
+        // ovl:removed 标记 PlayerOverlayLayout 已整层移除。
+        '构建:${BuildConfig.versionCode} ovl:removed '
         '态:${pipWindowActive.value ? 'PiP' : 'App'} '
         '窗:$_pipWindowSize 屏:$_pipDisplaySize '
         '拉伸:x${effVideoStretchX.toStringAsFixed(2)}'

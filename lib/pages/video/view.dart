@@ -48,7 +48,6 @@ import 'package:PiliPlus/pages/video/widgets/header_control.dart';
 import 'package:PiliPlus/pages/video/widgets/intro_layout.dart';
 import 'package:PiliPlus/pages/video/widgets/player_focus.dart';
 import 'package:PiliPlus/pages/video/widgets/player_menu_layout.dart';
-import 'package:PiliPlus/pages/video/widgets/player_overlay_layout.dart';
 import 'package:PiliPlus/pages/video/widgets/video_cover_layout.dart';
 import 'package:PiliPlus/pages/video/widgets/video_header.dart';
 import 'package:PiliPlus/pages/video/widgets/video_layout.dart';
@@ -230,7 +229,6 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
   // 播放器状态监听
   Future<void> playerListener(PlayerStatus status) async {
-    _overlayContext?.refresh();
 
     final state = videoDetailController.scrollKey.currentState;
     if (state != null && state.mounted) {
@@ -338,7 +336,6 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
   @override
   void dispose() {
-    _clearOverlay();
 
     plPlayerController
       ?..removeStatusLister(playerListener)
@@ -564,119 +561,6 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         ),
       ),
     );
-  }
-
-  BuildContext? _overlayContext;
-  void _clearOverlay() {
-    _overlayContext = null;
-  }
-
-  Widget _buildOverlayToolBar(BuildContext context) {
-    _overlayContext = context;
-    final IconData icon;
-    final String playStat;
-    if (videoDetailController.playedTime == null) {
-      icon = Icons.play_arrow_rounded;
-      playStat = '立即';
-    } else if (plPlayerController!.isCompleted) {
-      icon = CustomIcons.replay_rounded;
-      playStat = '重新';
-    } else {
-      icon = Icons.play_arrow_rounded;
-      playStat = '继续';
-    }
-    final playBtn = Row(
-      spacing: 2,
-      mainAxisSize: .min,
-      children: [
-        Icon(icon, color: colorScheme.primary),
-        Text(
-          '$playStat播放',
-          style: TextStyle(color: colorScheme.primary),
-        ),
-      ],
-    );
-    return PlayerOverlayLayout(
-      onPlay: _overlayPlay,
-      color: colorScheme.surface,
-      onScrollRatioChanged: videoDetailController.scrollRatio.call,
-      leading: Row(
-        mainAxisSize: .min,
-        children: [
-          SizedBox(
-            width: 42,
-            height: 34,
-            child: IconButton(
-              tooltip: '返回',
-              icon: Icon(
-                FontAwesomeIcons.arrowLeft,
-                size: 15,
-                color: colorScheme.onSurface,
-              ),
-              onPressed: Get.back,
-            ),
-          ),
-          SizedBox(
-            width: 42,
-            height: 34,
-            child: IconButton(
-              tooltip: '返回主页',
-              icon: Icon(
-                FontAwesomeIcons.house,
-                size: 15,
-                color: colorScheme.onSurface,
-              ),
-              onPressed: videoDetailController.plPlayerController.onCloseAll,
-            ),
-          ),
-        ],
-      ),
-      content: playBtn,
-      action: videoDetailController.playedTime == null
-          ? _moreBtn(colorScheme.onSurface)
-          : SizedBox(
-              width: 42,
-              height: 34,
-              child: IconButton(
-                tooltip: "更多设置",
-                style: const ButtonStyle(
-                  padding: WidgetStatePropertyAll(.zero),
-                ),
-                onPressed: () =>
-                    videoDetailController.onShowSettingSheet?.call(),
-                icon: Icon(
-                  Icons.more_vert_outlined,
-                  size: 19,
-                  color: colorScheme.onSurface,
-                ),
-              ),
-            ),
-    );
-  }
-
-  void _overlayPlay() {
-    if (!videoDetailController.isFileSource) {
-      if (videoDetailController.isQuerying) {
-        if (kDebugMode) {
-          debugPrint('handlePlay: querying');
-        }
-        return;
-      }
-      if (videoDetailController.videoUrl == null ||
-          videoDetailController.audioUrl == null) {
-        if (kDebugMode) {
-          debugPrint('handlePlay: videoUrl/audioUrl not initialized');
-        }
-        videoDetailController.queryVideoUrl();
-        return;
-      }
-    }
-    if (plPlayerController == null ||
-        videoDetailController.playedTime == null) {
-      handlePlay();
-    } else {
-      plPlayerController!.onDoubleTapCenter();
-    }
   }
 
   /// [HL]
@@ -1501,13 +1385,12 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   Widget videoPlayer() {
     final isFullScreen = this.isFullScreen;
 
-    Widget? overlay;
-    if (isPortrait) {
-      overlay = Builder(builder: _buildOverlayToolBar);
-    } else {
-      _clearOverlay();
-    }
-
+    // PaJiPaJi 第九批：整层移除 PlayerOverlayLayout 顶部工具栏覆盖层。
+    // 第八批修 OpacityLayer 残留后真机仍整屏灰（5705 实锤），
+    // 该自定义 RenderObject 整屏绘制 surface 半透明矩形是唯一
+    // 与截图中灰（RGB≈92）吻合的浅色整屏层，激进定位直接整层
+    // 去掉：滚动时顶部「继续播放」工具栏效果牺牲，返回/主页/
+    // 更多入口在播放器控制条与手动播放封面层仍有，不砍入口。
     return Stack(
       fit: .passthrough,
       clipBehavior: .none,
@@ -1574,7 +1457,6 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
         Obx(_buildSteinEdge),
 
-        ?overlay,
       ],
     );
   }
