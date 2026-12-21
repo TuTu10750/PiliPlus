@@ -19,9 +19,19 @@ import 'package:flutter/foundation.dart';
 /// 对照实现：BV（aaa1115910/bv）DanmakuMask、DanmuTV
 /// （CurryFishBalls9527/DanmuTV）WebMask。
 ///
-/// 治发热约束：蒙版帧 30fps，但只跟随弹幕位置监听 100ms
-/// 节奏更新裁剪（10fps，肉眼足够）；段按需解压只留当前段；
+/// 治发热约束：蒙版帧 30fps，裁剪更新节流 50ms（20fps）且
+/// 同帧不重复解析 SVG（解析缓存）；段按需解压只留当前段；
 /// 解析失败/无蒙版一律回退普通弹幕，不报错不挡播放。
+///
+/// 第十四批校准（爸爸真机：人物出来时有的弹幕挡几个字才穿过去）：
+/// - 提前量 150ms：位置监听+解析+渲染管线天然滞后 1~2 帧，
+///   按 position+150ms 取蒙版帧，人物边缘提前到位；弹幕移速
+///   约 50px/s，150ms 只差约 8px，不产生可见错位。
+/// - 轮廓边距 1.5 viewBox 单位：potrace 轮廓只有 320x180，
+///   边缘误差约 1~2 单位；把可显示区向内腐蚀 1.5 单位
+///   （显示约 2~4px），弹幕不贴脸、无可见光晕间隙。
+/// - 节流 50ms：原 100ms 时人物快速入画一帧慢半拍；20fps
+///   裁剪更新 + 同帧解析缓存，CPU 增量只在帧切换瞬间。
 class DanmakuMaskFrame {
   final ui.Path path;
   final ui.Size viewBox;
@@ -30,6 +40,15 @@ class DanmakuMaskFrame {
 }
 
 abstract final class DanmakuMaskService {
+  /// 蒙版时间轴提前量 ms（理由见文件头第十四批校准）。
+  static const int leadMs = 150;
+
+  /// 裁剪更新节流 ms。
+  static const int throttleMs = 50;
+
+  /// 轮廓边距（viewBox 单位，向内腐蚀可显示区）。
+  static const double marginUnits = 1.5;
+
   /// 当前帧裁剪形状，null = 无蒙版/未加载，弹幕层不裁剪。
   static final ValueNotifier<DanmakuMaskFrame?> current = ValueNotifier(null);
 
@@ -38,6 +57,7 @@ abstract final class DanmakuMaskService {
   static _WebMask? _mask;
   static int _loadedCid = -1;
   static int _frameTime = -1;
+  static int _lastBucket = -1;
 
   /// 播放器信息拿到后调用。开关关时只记地址，打开开关再补下载。
   static void onPlayInfo({required int cid, required String? maskUrl}) {
@@ -46,6 +66,7 @@ abstract final class DanmakuMaskService {
     if (_loadedCid != cid) {
       _mask = null;
       _frameTime = -1;
+      _lastBucket = -1;
       current.value = null;
     }
     if (maskUrl == null || maskUrl.isEmpty) {
@@ -62,6 +83,7 @@ abstract final class DanmakuMaskService {
     if (!enabled) {
       current.value = null;
       _frameTime = -1;
+      _lastBucket = -1;
       return;
     }
     final cid = _cid;
@@ -85,21 +107,27 @@ abstract final class DanmakuMaskService {
       _mask = _WebMask(Uint8List.fromList(data));
       _loadedCid = cid;
       _frameTime = -1;
+      _lastBucket = -1;
     } catch (_) {
       // 无蒙版/下载失败回退普通弹幕
       if (_cid == cid) current.value = null;
     }
   }
 
-  /// 跟随播放位置更新裁剪帧（弹幕位置监听 100ms 节奏调用）。
+  /// 跟随播放位置更新裁剪帧（位置监听调用，内部 50ms 节流；
+  /// 按 position+leadMs 取帧，人物边缘提前到位）。
   static void update(int positionMs) {
     final mask = _mask;
     if (mask == null || !DanmakuOptions.danmakuMask.value) return;
+    final bucket = positionMs ~/ throttleMs;
+    if (bucket == _lastBucket && current.value != null) return;
+    _lastBucket = bucket;
     try {
-      final frame = mask.frameAt(positionMs);
+      final frame = mask.frameAt(positionMs + leadMs);
       if (frame == null) {
         if (current.value != null) current.value = null;
         _frameTime = -1;
+      _lastBucket = -1;
         return;
       }
       if (frame.timeMs == _frameTime) return;
@@ -117,6 +145,8 @@ class _WebMask {
   final List<int> _segOffsets = [];
   int _cachedSeg = -1;
   List<(int, String)> _cachedFrames = const [];
+  int _parsedTime = -1;
+  DanmakuMaskFrame? _parsedFrame;
 
   _WebMask(this._data) {
     if (_data.length < 16 ||
@@ -174,9 +204,36 @@ class _WebMask {
     }
     hit ??= frames.isEmpty ? null : frames.first;
     if (hit == null) return null;
+    // 同帧不重复解析/腐蚀（位置监听高频调用，治发热）
+    if (hit.$1 == _parsedTime) return _parsedFrame;
     final shape = _SvgMask.parse(hit.$2);
     if (shape == null) return null;
-    return DanmakuMaskFrame(shape.$1, shape.$2, hit.$1);
+    _parsedTime = hit.$1;
+    return _parsedFrame = DanmakuMaskFrame(
+      _erode(shape.$1, DanmakuMaskService.marginUnits),
+      shape.$2,
+      hit.$1,
+    );
+  }
+
+  /// 可显示区向内腐蚀 margin：与四向平移副本取交集，等价于
+  /// 人物孔洞外扩 margin，弹幕不贴脸。只在帧切换时算一次。
+  static ui.Path _erode(ui.Path path, double margin) {
+    if (margin <= 0) return path;
+    var result = path;
+    for (final (dx, dy) in [
+      (margin, 0.0),
+      (-margin, 0.0),
+      (0.0, margin),
+      (0.0, -margin),
+    ]) {
+      result = ui.Path.combine(
+        ui.PathOperation.intersect,
+        result,
+        path.shift(ui.Offset(dx, dy)),
+      );
+    }
+    return result;
   }
 }
 
