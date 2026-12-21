@@ -330,10 +330,10 @@ List<SettingsModel> get playSettings => [
   if (PlatformUtils.isMobile)
     const SwitchModel(
       title: '后台播放',
-      subtitle: '进入后台时继续播放',
+      subtitle: '进入后台时继续播放（默认开，参照 BiliSail；关则切后台暂停易被系统回收）',
       leading: Icon(Icons.motion_photos_pause_outlined),
       setKey: SettingBoxKey.continuePlayInBackground,
-      defaultVal: false,
+      defaultVal: true,
     ),
   if ((Platform.isAndroid && PiliAndroidHelper.isPipAvailable) ||
       (Platform.isIOS && IOSPipHelper.isAvailable))
@@ -405,10 +405,10 @@ List<SettingsModel> get playSettings => [
     subtitle:
         '暂停切后台时保持音频会话不释放（参照 BiliSail 不被杀的后台逻辑），'
         '降低 LiveContainer 内被系统回收概率；暂停无声音渲染不压低其他 App 音量，'
-        '其他 App 播放可正常打断。默认关，真机对照后再决定常开',
+        '其他 App 播放可正常打断。第四批起默认开，可关',
     leading: Icon(Icons.shield_outlined),
     setKey: SettingBoxKey.bgKeepAliveAudio,
-    defaultVal: false,
+    defaultVal: true,
   ),
   const SwitchModel(
     title: '后台调试日志',

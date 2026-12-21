@@ -371,6 +371,15 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
   void onVideoDetailDispose(String herotag) {
     if (!enableBackgroundPlay) return;
 
+    // PaJiPaJi 第四批: 保活开时退出视频页保留 Now Playing 媒体项与
+    // ready/paused 状态，系统持续按音频 App 对待（参照 BiliSail
+    // retained tab + 后台播放链路），不在主页挂后台时被优先回收
+    if (Pref.bgKeepAliveAudio && _item.isNotEmpty) {
+      playbackState.add(
+        playbackState.value.copyWith(processingState: .ready, playing: false),
+      );
+      return;
+    }
     if (_item.isNotEmpty) {
       _item.removeWhere((item) => item.id.endsWith(herotag));
     }

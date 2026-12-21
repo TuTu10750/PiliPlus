@@ -207,6 +207,8 @@ class _LiveRoomPageState extends State<LiveRoomPage>
 
   @override
   void dispose() {
+    // PaJiPaJi 第四批: 退出直播间清恢复标记
+    PlaySession.clearIfMatches(roomId: liveController.roomId);
     removeObserverMobile(this);
     videoPlayerServiceHandler?.onVideoDetailDispose(heroTag);
     if (Platform.isAndroid && !plPlayerController.setSystemBrightness) {

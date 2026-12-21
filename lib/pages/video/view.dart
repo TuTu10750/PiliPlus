@@ -194,7 +194,8 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   void positionListener(Duration position) {
     videoDetailController.playedTime = position;
     // PaJiPaJi: 播放中每 5 秒存档（内部节流），被杀后冷启动回原进度
-    if (!videoDetailController.isFileSource) {
+    // 第四批: 只在视频页 showing 时存档，退到主页/其他页不再续写
+    if (isShowing && !videoDetailController.isFileSource) {
       PlaySession.saveVideo(
         bvid: videoDetailController.bvid,
         cid: videoDetailController.cid.value,
@@ -366,6 +367,11 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
   @override
   void dispose() {
+    // PaJiPaJi 第四批: 退出视频页清恢复标记（匹配才清，防切集误清新存档）
+    PlaySession.clearIfMatches(
+      bvid: videoDetailController.bvid,
+      cid: videoDetailController.cid.value,
+    );
     _clearOverlay();
 
     plPlayerController

@@ -27,6 +27,9 @@ abstract final class PlaySession {
     _lastSaveMs = now;
     GStorage.setting.put(SettingBoxKey.lastPlaySession, {
       'type': 'video',
+      // PaJiPaJi 第四批: 页面状态标记，只有停留在播放页才恢复
+      'page': 'video',
+      'active': true,
       'bvid': bvid,
       'cid': cid,
       'progress': progressMs,
@@ -42,6 +45,8 @@ abstract final class PlaySession {
     if (roomId <= 0) return;
     GStorage.setting.put(SettingBoxKey.lastPlaySession, {
       'type': 'live',
+      'page': 'live',
+      'active': true,
       'roomId': roomId,
       'ts': DateTime.now().millisecondsSinceEpoch,
     });
@@ -49,6 +54,21 @@ abstract final class PlaySession {
 
   static void clear() {
     GStorage.setting.delete(SettingBoxKey.lastPlaySession);
+  }
+
+  /// PaJiPaJi 第四批: 退出播放页/回主页时清恢复标记。
+  /// 带 bvid/cid 时只清匹配的存档，防切集时旧页 dispose 误清新视频存档；
+  /// 不带参（回主页）无条件清。根因：此前 clear() 从未被调用，
+  /// 主页挂后台被杀后冷启动仍跳回上次视频详情页。
+  static void clearIfMatches({String? bvid, int? cid, int? roomId}) {
+    try {
+      final session = Pref.lastPlaySession;
+      if (session == null) return;
+      if (bvid != null && session['bvid'] != bvid) return;
+      if (cid != null && session['cid'] != cid) return;
+      if (roomId != null && session['roomId'] != roomId) return;
+      clear();
+    } catch (_) {}
   }
 
   /// 冷启动恢复：有 24 小时内存档且开关开时跳回原页，存档消费后清除。
@@ -62,6 +82,8 @@ abstract final class PlaySession {
       final age = DateTime.now().millisecondsSinceEpoch - ts;
       clear();
       if (age < 0 || age > const Duration(hours: 24).inMilliseconds) return;
+      // 第四批: 已退出播放页（active=false/无页面标记的旧存档）不恢复，停主页
+      if (session['active'] != true) return;
       switch (session['type']) {
         case 'video':
           final bvid = session['bvid'] as String?;

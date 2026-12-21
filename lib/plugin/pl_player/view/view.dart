@@ -42,6 +42,7 @@ import 'package:PiliPlus/plugin/pl_player/models/double_tap_type.dart';
 import 'package:PiliPlus/plugin/pl_player/models/fullscreen_mode.dart';
 import 'package:PiliPlus/plugin/pl_player/models/gesture_type.dart';
 import 'package:PiliPlus/plugin/pl_player/models/video_fit_type.dart';
+import 'package:PiliPlus/plugin/pl_player/utils/danmaku_options.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/app_bar_ani.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/backward_seek.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/bottom_control.dart';
@@ -315,6 +316,16 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Keep playing in the PiP window.
     if (Platform.isIOS && IOSPipHelper.isActive) return;
+    // PaJiPaJi 第四批: 暂停态切后台重申保活会话（后台播放开时下方整段
+    // 跳过，第三批暂停切后台无人重申，原生 deactivate 后会话即失效）
+    if ((state == .paused || state == .detached) &&
+        !plPlayerController.playerStatus.isPlaying &&
+        Pref.bgKeepAliveAudio) {
+      Future.delayed(
+        const Duration(milliseconds: 300),
+        () => audioSessionHandler?.reassertKeepAlive(),
+      );
+    }
     if (!plPlayerController.continuePlayInBackground.value) {
       if (const <AppLifecycleState>[.paused, .detached].contains(state)) {
         // PaJiPaJi: 暂停切后台释放音频会话，不占用原生音频、不压低
@@ -823,6 +834,19 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
         },
       ),
 
+      /// PaJiPaJi: 画面设置（播放时实时调整拉伸/移动/弹幕）
+      BottomControlType.picture => ComBtn(
+        width: widgetWidth,
+        height: 30,
+        tooltip: '画面设置',
+        icon: const Icon(
+          Icons.tune_outlined,
+          size: 22,
+          color: Colors.white,
+        ),
+        onTap: _showPictureSettings,
+      ),
+
       /// 全屏
       BottomControlType.fullscreen => ComBtn(
         width: widgetWidth,
@@ -860,6 +884,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
       .subtitle,
       .speed,
       if (isNotFileSource && flag) .qa,
+      .picture,
       if (!plPlayerController.isDesktopPip) .fullscreen,
     ];
     return PlayerBar(
@@ -894,6 +919,193 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     if (Platform.isAndroid && AndroidHelper.isPipMode) {
       plPlayerController.controls = false;
     }
+  }
+
+
+  /// PaJiPaJi 第四批: 播放器内画面设置面板。
+  /// 此前拉伸/移动只在设置页，播放时调不了；面板半透明贴底，
+  /// 滑杆边拖边实时预览，与设置页同一存储双向同步。
+  void _showPictureSettings() {
+    plPlayerController.controls = true;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.black.withValues(alpha: 0.72),
+      barrierColor: Colors.transparent,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (sheetContext) {
+        Widget sliderRow({
+          required String label,
+          required String valueText,
+          required double value,
+          required double min,
+          required double max,
+          required int divisions,
+          required ValueChanged<double> onChanged,
+        }) {
+          return Row(
+            children: [
+              SizedBox(
+                width: 92,
+                child: Text(
+                  label,
+                  style: const TextStyle(color: Colors.white, fontSize: 13),
+                ),
+              ),
+              Expanded(
+                child: Slider(
+                  min: min,
+                  max: max,
+                  divisions: divisions,
+                  value: value.clamp(min, max),
+                  label: valueText,
+                  onChanged: onChanged,
+                ),
+              ),
+              SizedBox(
+                width: 64,
+                child: Text(
+                  valueText,
+                  textAlign: TextAlign.end,
+                  style: const TextStyle(color: Colors.white70, fontSize: 12),
+                ),
+              ),
+            ],
+          );
+        }
+
+        return SafeArea(
+          top: false,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.62,
+            ),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+              child: StatefulBuilder(
+                builder: (context, setSheetState) => Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Text(
+                          '画面设置',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const Spacer(),
+                        TextButton(
+                          onPressed: () {
+                            plPlayerController
+                              ..setVideoStretch(x: 1.0, y: 1.0)
+                              ..setVideoOffsetY(0);
+                            DanmakuOptions.danmakuOffsetY.value = 0;
+                            DanmakuOptions.danmakuMaxCount = 0;
+                            GStorage.setting.putAll({
+                              SettingBoxKey.danmakuOffsetY: 0.0,
+                              SettingBoxKey.danmakuMaxCount: 0,
+                            });
+                            setSheetState(() {});
+                          },
+                          child: const Text('重置'),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close, color: Colors.white),
+                          onPressed: () => Navigator.of(sheetContext).pop(),
+                        ),
+                      ],
+                    ),
+                    Obx(
+                      () => sliderRow(
+                        label: '横向拉伸',
+                        valueText:
+                            '×${plPlayerController.videoStretchX.value.toStringAsFixed(2)}',
+                        value: plPlayerController.videoStretchX.value,
+                        min: 0.5,
+                        max: 2.0,
+                        divisions: 30,
+                        onChanged: (v) =>
+                            plPlayerController.setVideoStretch(x: v),
+                      ),
+                    ),
+                    Obx(
+                      () => sliderRow(
+                        label: '纵向拉伸',
+                        valueText:
+                            '×${plPlayerController.videoStretchY.value.toStringAsFixed(2)}',
+                        value: plPlayerController.videoStretchY.value,
+                        min: 0.5,
+                        max: 2.0,
+                        divisions: 30,
+                        onChanged: (v) =>
+                            plPlayerController.setVideoStretch(y: v),
+                      ),
+                    ),
+                    Obx(
+                      () => sliderRow(
+                        label: '画面上下移动',
+                        valueText:
+                            '${plPlayerController.videoOffsetY.value.toStringAsFixed(0)}px',
+                        value: plPlayerController.videoOffsetY.value,
+                        min: -300,
+                        max: 300,
+                        divisions: 60,
+                        onChanged: plPlayerController.setVideoOffsetY,
+                      ),
+                    ),
+                    ValueListenableBuilder<double>(
+                      valueListenable: DanmakuOptions.danmakuOffsetY,
+                      builder: (context, offsetY, _) => sliderRow(
+                        label: '弹幕位置',
+                        valueText: offsetY == 0
+                            ? '0px'
+                            : '${offsetY > 0 ? '下移' : '上移'}${offsetY.abs().toStringAsFixed(0)}px',
+                        value: offsetY,
+                        min: -200,
+                        max: 200,
+                        divisions: 80,
+                        onChanged: (v) {
+                          DanmakuOptions.danmakuOffsetY.value =
+                              v.roundToDouble();
+                          GStorage.setting.put(
+                            SettingBoxKey.danmakuOffsetY,
+                            DanmakuOptions.danmakuOffsetY.value,
+                          );
+                        },
+                      ),
+                    ),
+                    sliderRow(
+                      label: '弹幕量',
+                      valueText: DanmakuOptions.danmakuMaxCount <= 0
+                          ? '不限'
+                          : '同屏≤${DanmakuOptions.danmakuMaxCount}',
+                      value: DanmakuOptions.danmakuMaxCount.toDouble(),
+                      min: 0,
+                      max: 300,
+                      divisions: 30,
+                      onChanged: (v) {
+                        DanmakuOptions.danmakuMaxCount = v.round();
+                        GStorage.setting.put(
+                          SettingBoxKey.danmakuMaxCount,
+                          DanmakuOptions.danmakuMaxCount,
+                        );
+                        setSheetState(() {});
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
   }
 
   void _onPanStart(ScaleStartDetails details) {
@@ -966,17 +1178,26 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
       final dx = cumulativeDelta.dx.abs();
       final dy = cumulativeDelta.dy.abs();
 
-      // PaJiPaJi: 全屏左边缘右滑退出全屏。根因：此前无此手势，横滑全被
-      // 进度占用、左区竖滑是亮度，边缘滑只能调进度/亮度回不去。
-      // 边缘 36px 起手 + 横向为主时优先于进度/亮度；锁定态不触发。
+      // PaJiPaJi: 全屏左边缘右滑返回主页。第四批：边缘加宽 48px、
+      // 判定容错（首帧方向略偏不锁死）、边缘起手未定方向时等待
+      // 不被进度/亮度抢走；锁定态不触发。非边缘起手归原手势。
       if (isFullScreen &&
           !plPlayerController.controlsLock.value &&
-          _initialFocalPoint!.dx <= 36 &&
-          cumulativeDelta.dx > 8 &&
-          cumulativeDelta.dx > dy) {
-        _gestureType = .edge_back;
-        _edgeBackDx.value = cumulativeDelta.dx;
-        return;
+          _initialFocalPoint!.dx <= 48) {
+        if (cumulativeDelta.dx > 10 && cumulativeDelta.dx > dy * 0.5) {
+          _gestureType = .edge_back;
+          _edgeBackDx.value = cumulativeDelta.dx;
+          if (Pref.bgDebugLog) {
+            debugPrint(
+              '[PaJiPaJi-gesture] edge_back start dx=${_initialFocalPoint!.dx}',
+            );
+          }
+          return;
+        }
+        // 边缘起手但方向未明：竖直明显占优才让给亮度，否则继续等待
+        if (!(dy > 24 && dy > dx * 3)) {
+          return;
+        }
       }
 
       if (dx > 3 * dy) {
@@ -1115,13 +1336,21 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
 
   void _onPanEnd(ScaleEndDetails details) {
     if (_gestureType == .edge_back) {
-      // 位移≥60px 或右滑速度够快才退出，滑一半松手回弹不误退
+      // PaJiPaJi 第四批: 位移≥48px 或右滑速度够快直接返回主页
+      // （退出全屏+pop 到主页，爸爸明确要回主页），滑一半松手回弹不误退
       final velocity = details.velocity.pixelsPerSecond.dx;
-      if (_edgeBackDx.value >= 60 || velocity > 700) {
-        feedBack();
-        plPlayerController.triggerFullScreen(status: false);
+      if (Pref.bgDebugLog) {
+        debugPrint(
+          '[PaJiPaJi-gesture] edge_back end dx=${_edgeBackDx.value} v=$velocity',
+        );
       }
-      _edgeBackDx.value = 0;
+      if (_edgeBackDx.value >= 48 || velocity > 500) {
+        feedBack();
+        _edgeBackDx.value = 0;
+        plPlayerController.onCloseAll();
+      } else {
+        _edgeBackDx.value = 0;
+      }
     } else if (_gestureType == .horizontal) {
       _onHorizontalDragEnd();
     }
@@ -1214,6 +1443,15 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   static const _kOffsetThreshold = 25.0;
   bool _isPositionAllowed(Offset offset) {
     final size = this.size;
+    // PaJiPaJi 第四批: 全屏左边缘 48px 放行给返回手势。
+    // 根因实锤：此前边缘 25px 内触摸被直接拒绝，左边缘返回区实际
+    // 只剩 25~36px 一条窄缝，真机几乎滑不出来。
+    if (isFullScreen &&
+        offset.dx <= 48 &&
+        offset.dy >= _kOffsetThreshold &&
+        offset.dy <= size.height - _kOffsetThreshold) {
+      return true;
+    }
     if (offset.dx < _kOffsetThreshold ||
         offset.dy < _kOffsetThreshold ||
         offset.dx > size.width - _kOffsetThreshold ||

@@ -1501,6 +1501,9 @@ class PlPlayerController
     // 暂停无渲染不 duck 其他 App，其他 App 播放可正常打断）
     if (!isInterrupt && !Pref.bgKeepAliveAudio) {
       audioSessionHandler?.setActive(false);
+    } else if (!isInterrupt && Pref.bgKeepAliveAudio) {
+      // 第四批: mpv 原生层暂停/uninit 可能已 deactivate，暂停完成后重申
+      unawaited(audioSessionHandler?.reassertKeepAlive());
     }
   }
 

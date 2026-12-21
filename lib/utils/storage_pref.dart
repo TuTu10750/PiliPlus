@@ -843,9 +843,10 @@ abstract final class Pref {
       _setting.get(SettingBoxKey.videoOffsetY, defaultValue: 0.0);
 
   /// PaJiPaJi: 后台保活（暂停时保持音频会话 active，参照 BiliSail
-  /// 暂停不释放焦点），默认关，爸爸确认不压音量后再开
+  /// 暂停不释放焦点）。第四批改默认开：第三批默认关真机仍被杀，
+  /// 保持会话不渲染不 duck 其他 App，开关保留可关
   static bool get bgKeepAliveAudio =>
-      _setting.get(SettingBoxKey.bgKeepAliveAudio, defaultValue: false);
+      _setting.get(SettingBoxKey.bgKeepAliveAudio, defaultValue: true);
 
   /// PaJiPaJi: 后台/生命周期调试日志，默认关
   static bool get bgDebugLog =>
@@ -967,8 +968,10 @@ abstract final class Pref {
   static int get cacheVideoFit =>
       _video.get(VideoBoxKey.cacheVideoFit, defaultValue: 1);
 
+  /// PaJiPaJi 第四批: 后台播放默认开（参照 BiliSail backgroundPlayback=true）。
+  /// 此前默认关，切后台即暂停、无音频渲染，LiveContainer 寄生进程被优先回收
   static bool get continuePlayInBackground =>
-      _setting.get(SettingBoxKey.continuePlayInBackground, defaultValue: false);
+      _setting.get(SettingBoxKey.continuePlayInBackground, defaultValue: true);
 
   static bool get directExitOnBack =>
       _setting.get(SettingBoxKey.directExitOnBack, defaultValue: false);

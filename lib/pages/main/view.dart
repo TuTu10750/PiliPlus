@@ -83,6 +83,8 @@ class _MainAppState extends PopScopeState<MainApp>
 
   @override
   void didPopNext() {
+    // PaJiPaJi 第四批: 回到主页清恢复标记，主页挂后台被杀冷启动停主页
+    PlaySession.clear();
     addObserverMobile(this);
     _mainController
       ..checkUnreadDynamic()
