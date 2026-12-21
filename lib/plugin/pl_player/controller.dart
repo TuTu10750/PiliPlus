@@ -2069,6 +2069,11 @@ class PlPlayerController
   void onCloseAll() {
     _isCloseAll = true;
     if (PlatformUtils.isDesktop) exitDesktopFullScreen();
+    // PaJiPaJi 第七批：返回主页前先清 SmartDialog 与残留 popup
+    // 路由（弹层 barrier），防灰遮罩跟到主页/下个视频。
+    if (SmartDialog.checkExist()) {
+      SmartDialog.dismiss();
+    }
     dispose();
     Get.until((route) => route.isFirst);
   }

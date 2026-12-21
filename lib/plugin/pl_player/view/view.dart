@@ -145,6 +145,10 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
 
   GestureType? _gestureType;
   final RxDouble _edgeBackDx = 0.0.obs;
+  // PaJiPaJi 第七批：画面设置面板改播放器内嵌层，不再走 modal
+  // bottom sheet——modal barrier 残留会留一层灰遮罩吞全部触摸，
+  // 只能杀 App。内嵌层关闭即从 Stack 移除，无 barrier 可残留。
+  final RxBool _picturePanelOpen = false.obs;
   Offset? _initialFocalPoint;
 
   bool _pauseDueToPauseUponEnteringBackgroundMode = false;
@@ -314,6 +318,11 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // PaJiPaJi 第七批：切后台/进 PiP 前关画面面板，防面板层跨
+    // 窗口尺寸变化残留成遮罩。
+    if (state == .paused || state == .inactive || state == .detached) {
+      if (_picturePanelOpen.value) _closePictureSettings();
+    }
     // Keep playing in the PiP window.
     if (Platform.isIOS && IOSPipHelper.isActive) return;
     // PaJiPaJi 第四批: 暂停态切后台重申保活会话（后台播放开时下方整段
@@ -373,6 +382,8 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
 
   @override
   void dispose() {
+    // PaJiPaJi 第七批：销毁时清面板预览态，防 picturePreview 残留。
+    plPlayerController.picturePreview.value = false;
     removeObserverMobile(this);
     _danmakuListener?.cancel();
     _tapGestureRecognizer.dispose();
@@ -925,20 +936,27 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   /// PaJiPaJi 第四批: 播放器内画面设置面板。
   /// 此前拉伸/移动只在设置页，播放时调不了；面板半透明贴底，
   /// 滑杆边拖边实时预览，与设置页同一存储双向同步。
+  void _closePictureSettings() {
+    _picturePanelOpen.value = false;
+    plPlayerController.picturePreview.value = false;
+  }
+
   void _showPictureSettings() {
     plPlayerController.controls = true;
+    // 第七批：内嵌层开关，重复点击只切换，不叠层。
+    if (_picturePanelOpen.value) {
+      _closePictureSettings();
+      return;
+    }
     // 第五批：面板打开期间临时预览画面设置，关面板后若不在 PiP
     // 回默认比例，存储值进 PiP 时生效。
     plPlayerController.picturePreview.value = true;
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.black.withValues(alpha: 0.72),
-      barrierColor: Colors.transparent,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
-      builder: (sheetContext) {
+    _picturePanelOpen.value = true;
+  }
+
+  Widget _buildPicturePanel() {
+    final sheetContext = context;
+    {
         Widget sliderRow({
           required String label,
           required String valueText,
@@ -979,7 +997,13 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
           );
         }
 
-        return SafeArea(
+        return Material(
+          color: Colors.black.withValues(alpha: 0.72),
+          borderRadius: const BorderRadius.vertical(
+            top: Radius.circular(16),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: SafeArea(
           top: false,
           child: ConstrainedBox(
             constraints: BoxConstraints(
@@ -1020,7 +1044,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                         ),
                         IconButton(
                           icon: const Icon(Icons.close, color: Colors.white),
-                          onPressed: () => Navigator.of(sheetContext).pop(),
+                          onPressed: _closePictureSettings,
                         ),
                       ],
                     ),
@@ -1106,9 +1130,9 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
               ),
             ),
           ),
+          ),
         );
-      },
-    ).whenComplete(() => plPlayerController.picturePreview.value = false);
+    }
   }
 
   void _onPanStart(ScaleStartDetails details) {
@@ -2254,6 +2278,32 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                   )
                 : const SizedBox.shrink();
           }),
+
+        // PaJiPaJi 第七批：画面设置内嵌层。打开时面板外区域点按关闭，
+        // 关闭即整层移除；绝不留 modal barrier 灰遮罩吞触摸。
+        Obx(
+          () => _picturePanelOpen.value
+              ? Positioned.fill(
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: _closePictureSettings,
+                          child: const ColoredBox(color: Colors.transparent),
+                        ),
+                      ),
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        child: _buildPicturePanel(),
+                      ),
+                    ],
+                  ),
+                )
+              : const SizedBox.shrink(),
+        ),
       ],
     );
     if (PlatformUtils.isDesktop) {

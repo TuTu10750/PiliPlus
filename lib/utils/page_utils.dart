@@ -455,16 +455,23 @@ abstract final class PageUtils {
     }
   }
 
+  // PaJiPaJi 第七批：视频弹层防重复打开。重复 push 会叠多层
+  // PublishRoute barrier（灰遮罩），上层内容滑走后下层 barrier
+  // 残留吞触摸，只能杀 App。
+  static bool _videoSheetOpen = false;
+
   static Future<void>? showVideoBottomSheet(
     BuildContext context, {
     required Widget child,
     double padding = 0,
     double maxWidth = 500,
   }) {
-    if (!context.mounted) {
+    if (!context.mounted || _videoSheetOpen) {
       return null;
     }
-    return Get.key.currentState!.push(
+    _videoSheetOpen = true;
+    return Get.key.currentState!
+        .push(
       PublishRoute(
         pageBuilder: (_, _, _) => SafeArea(
           child: VideoSheetLayout(
@@ -489,8 +496,9 @@ abstract final class PageUtils {
           );
         },
         settings: RouteSettings(arguments: Get.arguments),
-      ),
-    );
+        ),
+      )
+      .whenComplete(() => _videoSheetOpen = false);
   }
 
   static void toLiveRoom(
