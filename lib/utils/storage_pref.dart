@@ -860,6 +860,11 @@ abstract final class Pref {
   static int get danmakuMaxCount =>
       _setting.get(SettingBoxKey.danmakuMaxCount, defaultValue: 0);
 
+  /// PaJiPaJi 第十三批: 智能防挡弹幕（人像蒙版），默认开与原版一致；
+  /// 无蒙版视频自动回退普通弹幕，关掉不下载蒙版文件
+  static bool get danmakuMask =>
+      _setting.get(SettingBoxKey.danmakuMask, defaultValue: true);
+
   /// PaJiPaJi: 画面宽/高拉伸比例，默认 1.0
   static double get videoStretchX =>
       _setting.get(SettingBoxKey.videoStretchX, defaultValue: 1.0);

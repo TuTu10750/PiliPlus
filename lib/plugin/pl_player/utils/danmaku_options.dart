@@ -30,6 +30,11 @@ abstract final class DanmakuOptions {
   /// PaJiPaJi: 同屏弹幕上限，0 = 不限（默认保持现状）
   static int danmakuMaxCount = Pref.danmakuMaxCount;
 
+  /// PaJiPaJi 第十三批: 智能防挡弹幕开关，ValueNotifier 供弹幕层实时跟随
+  static final ValueNotifier<bool> danmakuMask = ValueNotifier(
+    Pref.danmakuMask,
+  );
+
   static final List<int> _feedTimestamps = [];
 
   /// PaJiPaJi 弹幕量闸门：同屏上限 + 每秒喂入上限（上限/6，参照 BiliSail 120/20）。

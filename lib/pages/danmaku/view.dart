@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:PiliPlus/grpc/bilibili/community/service/dm/v1.pb.dart';
 import 'package:PiliPlus/pages/danmaku/controller.dart';
+import 'package:PiliPlus/pages/danmaku/danmaku_mask.dart';
 import 'package:PiliPlus/pages/danmaku/danmaku_model.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
@@ -92,6 +93,8 @@ class _PlDanmakuState extends State<PlDanmaku> {
 
   @pragma('vm:notify-debugger-on-exception')
   void videoPositionListen(Duration position) {
+    // PaJiPaJi 第十三批: 防挡蒙版跟随位置更新（100ms 节奏，暂停也更新）
+    DanmakuMaskService.update(position.inMilliseconds);
     if (_controller == null || !playerController.enableShowDanmaku.value) {
       return;
     }
@@ -175,7 +178,14 @@ class _PlDanmakuState extends State<PlDanmaku> {
       notFullscreen: widget.notFullscreen,
       speed: playerController.playbackSpeed,
     );
-    return ValueListenableBuilder<double>(
+    // PaJiPaJi 第十三批: 防挡裁剪在偏移变换外层，蒙版始终对齐
+    // 视频画面，弹幕下移后仍按人物轮廓裁剪；无蒙版不裁剪。
+    return ValueListenableBuilder<DanmakuMaskFrame?>(
+      valueListenable: DanmakuMaskService.current,
+      builder: (context, frame, child) => frame == null
+          ? child!
+          : ClipPath(clipper: _DanmakuMaskClipper(frame), child: child),
+      child: ValueListenableBuilder<double>(
       valueListenable: DanmakuOptions.danmakuOffsetY,
       // 弹幕偏移全程生效（爸爸定版口径，不门控）
       // 第十一批：弹幕解门控后 effDanmakuOffsetY 不再读 Rx，
@@ -192,6 +202,31 @@ class _PlDanmakuState extends State<PlDanmaku> {
         },
         option: option,
       ),
+      ),
     );
   }
+}
+
+/// 蒙版 viewBox 坐标按 contain 缩放居中到弹幕层尺寸
+/// （全屏黑边时蒙版只覆盖视频画面区域）。
+class _DanmakuMaskClipper extends CustomClipper<Path> {
+  final DanmakuMaskFrame frame;
+  const _DanmakuMaskClipper(this.frame);
+
+  @override
+  Path getClip(Size size) {
+    final vb = frame.viewBox;
+    final scale = (size.width / vb.width) < (size.height / vb.height)
+        ? size.width / vb.width
+        : size.height / vb.height;
+    final dx = (size.width - vb.width * scale) / 2;
+    final dy = (size.height - vb.height * scale) / 2;
+    final matrix = Matrix4.diagonal3Values(scale, scale, 1)
+      ..setTranslationRaw(dx, dy, 0);
+    return frame.path.transform(matrix.storage);
+  }
+
+  @override
+  bool shouldReclip(_DanmakuMaskClipper oldClipper) =>
+      oldClipper.frame.timeMs != frame.timeMs;
 }

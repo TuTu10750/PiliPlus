@@ -26,6 +26,7 @@ import 'package:PiliPlus/models/common/video/base_quality.dart';
 import 'package:PiliPlus/models/video/play/url.dart';
 import 'package:PiliPlus/models_new/video/video_detail/episode.dart' as ugc;
 import 'package:PiliPlus/pages/common/common_intro_controller.dart';
+import 'package:PiliPlus/pages/danmaku/danmaku_mask.dart';
 import 'package:PiliPlus/pages/danmaku/danmaku_model.dart';
 import 'package:PiliPlus/pages/live_room/widgets/bottom_control.dart'
     as live_bottom;
@@ -1162,6 +1163,47 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                         );
                         setSheetState(() {});
                       },
+                    ),
+                    // PaJiPaJi 第十三批: 智能防挡弹幕开关
+                    ValueListenableBuilder<bool>(
+                      valueListenable: DanmakuOptions.danmakuMask,
+                      builder: (context, maskOn, _) => Row(
+                        children: [
+                          const Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '智能防挡弹幕',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                                Text(
+                                  '弹幕从人物身后穿过，不挡脸；'
+                                  '只有部分视频有蒙版，没有的自动普通弹幕',
+                                  style: TextStyle(
+                                    color: Colors.white54,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Switch(
+                            value: maskOn,
+                            onChanged: (v) {
+                              DanmakuOptions.danmakuMask.value = v;
+                              GStorage.setting.put(
+                                SettingBoxKey.danmakuMask,
+                                v,
+                              );
+                              DanmakuMaskService.onEnabledChanged(v);
+                            },
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),

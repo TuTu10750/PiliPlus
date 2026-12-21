@@ -234,6 +234,7 @@ abstract final class SettingBoxKey {
       danmakuFontWeight = 'fontWeight',
       danmakuOffsetY = 'danmakuOffsetY',
       danmakuMaxCount = 'danmakuMaxCount',
+      danmakuMask = 'danmakuMask',
       videoStretchX = 'videoStretchX',
       videoStretchY = 'videoStretchY',
       videoOffsetY = 'videoOffsetY',

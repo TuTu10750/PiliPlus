@@ -45,6 +45,7 @@ import 'package:PiliPlus/pages/video/introduction/ugc/controller.dart';
 import 'package:PiliPlus/pages/video/medialist/view.dart';
 import 'package:PiliPlus/pages/video/note/view.dart';
 import 'package:PiliPlus/pages/video/post_panel/view.dart';
+import 'package:PiliPlus/pages/danmaku/danmaku_mask.dart';
 import 'package:PiliPlus/pages/video/send_danmaku/view.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
@@ -1161,6 +1162,11 @@ class VideoDetailController extends GetxController
       epId: epId,
     );
     if (res case Success(:final response)) {
+      // PaJiPaJi 第十三批: 智能防挡弹幕蒙版（无蒙版自动回退）
+      DanmakuMaskService.onPlayInfo(
+        cid: cid.value,
+        maskUrl: response.dmMaskUrl,
+      );
       // interactive video
       if (isUgc && graphVersion == null) {
         try {
