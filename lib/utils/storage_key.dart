@@ -233,6 +233,9 @@ abstract final class SettingBoxKey {
       videoStretchX = 'videoStretchX',
       videoStretchY = 'videoStretchY',
       restoreLastPlay = 'restoreLastPlay',
+      videoOffsetY = 'videoOffsetY',
+      bgKeepAliveAudio = 'bgKeepAliveAudio',
+      bgDebugLog = 'bgDebugLog',
       lastPlaySession = 'lastPlaySession';
 
   static const String systemProxyHost = 'systemProxyHost',

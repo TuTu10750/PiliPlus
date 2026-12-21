@@ -319,7 +319,8 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
       if (const <AppLifecycleState>[.paused, .detached].contains(state)) {
         // PaJiPaJi: 暂停切后台释放音频会话，不占用原生音频、不压低
         // 其他 App 音量（爸爸否决后台音频保活：会占用 iPhone 音频变小声）
-        if (!plPlayerController.playerStatus.isPlaying) {
+        if (!plPlayerController.playerStatus.isPlaying &&
+            !Pref.bgKeepAliveAudio) {
           audioSessionHandler?.setActive(false);
         }
         final player = plPlayerController.videoPlayerController;
@@ -2037,7 +2038,10 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
           child: Obx(
             () {
               final videoFit = plPlayerController.videoFit.value;
-              return Transform(
+              return Transform.translate(
+                // PaJiPaJi: 画面上下移动，只移动视频层
+                offset: Offset(0, plPlayerController.videoOffsetY.value),
+                child: Transform(
                 alignment: Alignment.center,
                 transform: Matrix4.diagonal3Values(
                   plPlayerController.videoStretchX.value,
@@ -2057,6 +2061,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                     controller: plPlayerController.videoController!,
                     aspectRatio: videoFit.aspectRatio,
                   ),
+                ),
                 ),
                 ),
               );

@@ -379,17 +379,43 @@ List<SettingsModel> get playSettings => [
         _showStretchDialog(context, setState, isX: false),
   ),
   NormalModel(
+    title: '画面上下移动',
+    leading: const Icon(Icons.swap_vert_circle_outlined),
+    getSubtitle: () =>
+        '当前:「${Pref.videoOffsetY.toStringAsFixed(0)}px」负上移正下移，只移动视频层',
+    onTap: (context, setState) => _showOffsetYDialog(context, setState),
+  ),
+  NormalModel(
     title: '重置画面拉伸',
     leading: const Icon(Icons.aspect_ratio_outlined),
-    subtitle: '横向与纵向都恢复 ×1.00',
+    subtitle: '横向与纵向都恢复 ×1.00，画面移动恢复 0px',
     onTap: (context, setState) async {
       PlPlayerController.instance?.setVideoStretch(x: 1.0, y: 1.0);
+      PlPlayerController.instance?.setVideoOffsetY(0);
       await GStorage.setting.putAll({
         SettingBoxKey.videoStretchX: 1.0,
         SettingBoxKey.videoStretchY: 1.0,
+        SettingBoxKey.videoOffsetY: 0.0,
       });
       setState();
     },
+  ),
+  const SwitchModel(
+    title: '后台保活（保持音频会话）',
+    subtitle:
+        '暂停切后台时保持音频会话不释放（参照 BiliSail 不被杀的后台逻辑），'
+        '降低 LiveContainer 内被系统回收概率；暂停无声音渲染不压低其他 App 音量，'
+        '其他 App 播放可正常打断。默认关，真机对照后再决定常开',
+    leading: Icon(Icons.shield_outlined),
+    setKey: SettingBoxKey.bgKeepAliveAudio,
+    defaultVal: false,
+  ),
+  const SwitchModel(
+    title: '后台调试日志',
+    subtitle: '记录生命周期与后台减负日志，定位被杀前状态，默认关',
+    leading: Icon(Icons.bug_report_outlined),
+    setKey: SettingBoxKey.bgDebugLog,
+    defaultVal: false,
   ),
   const SwitchModel(
     title: '后台恢复上次播放',
@@ -536,6 +562,30 @@ Future<void> _showStretchDialog(
       isX ? SettingBoxKey.videoStretchX : SettingBoxKey.videoStretchY,
       v,
     );
+    setState();
+  }
+}
+
+Future<void> _showOffsetYDialog(
+  BuildContext context,
+  VoidCallback setState,
+) async {
+  final res = await showDialog<double>(
+    context: context,
+    builder: (context) => SliderDialog(
+      title: const Text('画面上下移动'),
+      min: -300,
+      max: 300,
+      divisions: 60,
+      precise: 0,
+      value: Pref.videoOffsetY,
+      suffix: 'px',
+    ),
+  );
+  if (res != null) {
+    final v = res.clamp(-300.0, 300.0);
+    PlPlayerController.instance?.setVideoOffsetY(v);
+    await GStorage.setting.put(SettingBoxKey.videoOffsetY, v);
     setState();
   }
 }

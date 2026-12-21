@@ -838,6 +838,19 @@ abstract final class Pref {
   static bool get restoreLastPlay =>
       _setting.get(SettingBoxKey.restoreLastPlay, defaultValue: true);
 
+  /// PaJiPaJi: 播放画面上下移动 px，负上移正下移，默认 0
+  static double get videoOffsetY =>
+      _setting.get(SettingBoxKey.videoOffsetY, defaultValue: 0.0);
+
+  /// PaJiPaJi: 后台保活（暂停时保持音频会话 active，参照 BiliSail
+  /// 暂停不释放焦点），默认关，爸爸确认不压音量后再开
+  static bool get bgKeepAliveAudio =>
+      _setting.get(SettingBoxKey.bgKeepAliveAudio, defaultValue: false);
+
+  /// PaJiPaJi: 后台/生命周期调试日志，默认关
+  static bool get bgDebugLog =>
+      _setting.get(SettingBoxKey.bgDebugLog, defaultValue: false);
+
   static Map? get lastPlaySession =>
       _setting.get(SettingBoxKey.lastPlaySession);
 

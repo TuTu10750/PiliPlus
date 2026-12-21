@@ -145,6 +145,14 @@ class PlPlayerController
   final RxDouble videoStretchX = Pref.videoStretchX.obs;
   final RxDouble videoStretchY = Pref.videoStretchY.obs;
 
+  /// PaJiPaJi: 播放画面上下移动 px（只移动视频层，弹幕/字幕/控制条不动）
+  final RxDouble videoOffsetY = Pref.videoOffsetY.obs;
+
+  void setVideoOffsetY(double v) {
+    videoOffsetY.value = v.clamp(-300.0, 300.0);
+    setting.put(SettingBoxKey.videoOffsetY, videoOffsetY.value);
+  }
+
   void setVideoStretch({double? x, double? y}) {
     if (x != null) {
       videoStretchX.value = x.clamp(0.5, 2.0);
@@ -524,8 +532,59 @@ class PlPlayerController
     }
   }
 
+  bool _bgShedApplied = false;
+
+  void _bgLog(String msg) {
+    if (Pref.bgDebugLog) debugPrint('[PaJiPaJi-bg] $msg');
+  }
+
+  /// PaJiPaJi 第三批后台强力减负：暂停切后台时释放可重建资源，
+  /// 压低 LiveContainer 寄生进程内存足迹（jetsam 回收主因）。
+  /// 播放中/PiP 不做，避免伤后台播放与小窗。
+  void shedMemoryForBackground() {
+    if (playerStatus.isPlaying || _pipHeatSavingApplied) return;
+    _bgShedApplied = true;
+    try {
+      danmakuController?.clear();
+    } catch (_) {}
+    final player = _videoPlayerController;
+    if (player != null) {
+      try {
+        // 丢弃 demuxer 已缓冲数据（暂停态回前台重新缓冲，进度存档兜底）
+        unawaited(player.command(const ['drop-buffers']).onError((_, _) {}));
+        player.setProperty('demuxer-max-bytes', '1048576');
+        player.setProperty('demuxer-max-back-bytes', '0');
+        player.setProperty('cache-secs', '2');
+      } catch (_) {}
+    }
+    _bgLog(
+      'shed applied playing=${playerStatus.isPlaying} '
+      'keepAliveAudio=${Pref.bgKeepAliveAudio}',
+    );
+  }
+
+  void restoreAfterBackground() {
+    if (!_bgShedApplied) return;
+    _bgShedApplied = false;
+    final player = _videoPlayerController;
+    if (player != null) {
+      try {
+        final buf = isLive ? Pref.initLiveBuffer() : Pref.initBuffer();
+        buf.forEach(player.setProperty);
+      } catch (_) {}
+    }
+    _bgLog('restored buffers');
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _bgLog('lifecycle $state playing=${playerStatus.isPlaying}');
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      shedMemoryForBackground();
+    } else if (state == AppLifecycleState.resumed) {
+      restoreAfterBackground();
+    }
     if (!Platform.isAndroid) return;
     if (state == AppLifecycleState.resumed) {
       if (!AndroidHelper.isPipMode) {
@@ -1437,8 +1496,10 @@ class PlPlayerController
     await _videoPlayerController?.pause();
     playerStatus = .paused;
 
-    // 主动暂停时让出音频焦点
-    if (!isInterrupt) {
+    // 主动暂停时让出音频焦点；后台保活开关开时保持会话 active
+    // （参照 BiliSail 暂停不释放焦点，系统按音频 App 对待不易回收；
+    // 暂停无渲染不 duck 其他 App，其他 App 播放可正常打断）
+    if (!isInterrupt && !Pref.bgKeepAliveAudio) {
       audioSessionHandler?.setActive(false);
     }
   }
