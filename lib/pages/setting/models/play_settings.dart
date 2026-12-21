@@ -363,14 +363,23 @@ List<SettingsModel> get playSettings => [
       defaultVal: true,
     ),
   const SwitchModel(
-    title: '画面设置仅画中画生效',
+    title: '画面调整仅画中画生效',
     subtitle:
-        '拉伸/画面上下移动/弹幕偏移只在画中画（含 LiveContainer 全局小窗）'
-        '时生效，App 内观看保持默认比例；播放器面板打开时临时预览。'
-        '关闭则全程生效',
+        '横纵拉伸/画面上下移动只在画中画（含 LiveContainer 全局小窗）'
+        '时生效，App 内观看保持默认比例；弹幕位置/弹幕量全程生效。'
+        '播放器面板打开时临时预览，关闭则画面调整全程生效',
     leading: Icon(Icons.picture_in_picture_alt_outlined),
     setKey: SettingBoxKey.pipOnlyPicture,
     defaultVal: true,
+  ),
+  const SwitchModel(
+    title: 'PiP 状态调试',
+    subtitle:
+        '播放页左上角显示当前判定态（App/PiP）、窗口/屏幕尺寸、'
+        '应用的拉伸值与命中信号，定位全局小窗联动，默认关',
+    leading: Icon(Icons.bug_report_outlined),
+    setKey: SettingBoxKey.pipDebugOverlay,
+    defaultVal: false,
   ),
   NormalModel(
     title: '画面横向拉伸',

@@ -1608,6 +1608,30 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
 
         ?widget.danmuWidget,
 
+        // PaJiPaJi 第六批：PiP 状态调试角标（设置里开，默认关）
+        if (Pref.pipDebugOverlay)
+          Positioned(
+            top: 8,
+            left: 8,
+            child: IgnorePointer(
+              child: Obx(
+                () => Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 3,
+                  ),
+                  color: const Color(0xAA000000),
+                  child: Text(
+                    plPlayerController.pipDebugInfo.value.isEmpty
+                        ? '态:- 窗:- 屏:-'
+                        : plPlayerController.pipDebugInfo.value,
+                    style: const TextStyle(color: Colors.white, fontSize: 11),
+                  ),
+                ),
+              ),
+            ),
+          ),
+
         if (!isLive)
           Positioned.fill(
             child: IgnorePointer(

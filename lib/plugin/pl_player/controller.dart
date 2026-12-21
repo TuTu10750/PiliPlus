@@ -60,7 +60,7 @@ import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/services.dart'
     show DeviceOrientation, HapticFeedback, KeyDownEvent;
 import 'package:flutter/widgets.dart'
-    show AppLifecycleState, WidgetsBindingObserver;
+    show AppLifecycleState, WidgetsBinding, WidgetsBindingObserver;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:flutter_volume_controller/flutter_volume_controller.dart';
 import 'package:get/get.dart';
@@ -151,6 +151,7 @@ class PlPlayerController
   void setVideoOffsetY(double v) {
     videoOffsetY.value = v.clamp(-600.0, 600.0);
     setting.put(SettingBoxKey.videoOffsetY, videoOffsetY.value);
+    _refreshPipVf();
   }
 
   void setVideoStretch({double? x, double? y}) {
@@ -162,14 +163,85 @@ class PlPlayerController
       videoStretchY.value = y.clamp(0.3, 3.0);
       setting.put(SettingBoxKey.videoStretchY, videoStretchY.value);
     }
+    _refreshPipVf();
   }
 
-  /// PaJiPaJi 第五批：画面设置仅 PiP 生效的门控状态。
-  /// pipWindowActive：自家系统 PiP 激活，或切后台播放中
-  /// （LiveContainer 全局 PiP 时 guest 处于后台/小窗，靠生命周期联动）。
+  /// PaJiPaJi 第五/六批：画面调整（横纵拉伸+上下移动）仅 PiP 生效；
+  /// 弹幕位置/弹幕量全程生效，不门控（爸爸 13:43 纠正，第五批做过头）。
+  /// pipWindowActive 三路信号或门，任一命中即小窗态：
+  ///  1. _pipOwnActive：自家系统 PiP 激活回调；
+  ///  2. _pipWindowSmall：窗口尺寸明显小于屏幕（LiveContainer 全局
+  ///     PiP 时 guest 窗口被宿主缩小但仍是前台，生命周期推断失效——
+  ///     第五批真机实锤，改 didChangeMetrics 窗口尺寸检测）；
+  ///  3. _pipBackground：播放中切后台（后台播放/系统 PiP 兜底）。
   /// picturePreview：播放器内画面设置面板打开期间临时预览。
   final RxBool pipWindowActive = false.obs;
   final RxBool picturePreview = false.obs;
+  bool _pipOwnActive = false;
+  bool _pipWindowSmall = false;
+  bool _pipBackground = false;
+
+  /// PaJiPaJi 第六批：PiP 状态调试信息（开关开时播放页角落显示）。
+  final RxString pipDebugInfo = ''.obs;
+  String _pipWindowSize = '-';
+  String _pipDisplaySize = '-';
+
+  void _updatePipWindowActive() {
+    pipWindowActive.value =
+        _pipOwnActive || _pipWindowSmall || _pipBackground;
+    pipDebugInfo.value =
+        '态:${pipWindowActive.value ? 'PiP' : 'App'} '
+        '窗:$_pipWindowSize 屏:$_pipDisplaySize '
+        '拉伸:x${effVideoStretchX.toStringAsFixed(2)}'
+        '/y${effVideoStretchY.toStringAsFixed(2)} '
+        '移:${effVideoOffsetY.toStringAsFixed(0)} '
+        '信号:${_pipOwnActive ? 'own ' : ''}'
+        '${_pipWindowSmall ? 'small ' : ''}'
+        '${_pipBackground ? 'bg' : ''}';
+    if (Pref.bgDebugLog) {
+      debugPrint('[PaJiPaJi-pip] ${pipDebugInfo.value}');
+    }
+  }
+
+  /// 窗口尺寸检测：全局 PiP 小窗高度明显小于屏幕（截图约 45%），
+  /// 宽度可接近全宽。判定：高比<0.88 且宽比<=1.02 且面积比<0.85；
+  /// 退出：面积比>0.93 或高比>0.95（迟滞防抖）。分屏高比=1 不误判；
+  /// 键盘只改 viewInsets 不改窗口尺寸；横竖屏窗口=屏幕不误判。
+  @override
+  void didChangeMetrics() {
+    if (!PlatformUtils.isMobile) return;
+    final views = WidgetsBinding.instance.platformDispatcher.views;
+    if (views.isEmpty) return;
+    final view = views.first;
+    final dpr = view.devicePixelRatio;
+    if (dpr <= 0) return;
+    final win = view.physicalSize / dpr;
+    final disp = view.display.size / dpr;
+    if (win.isEmpty || disp.isEmpty) return;
+    _pipWindowSize = '${win.width.toStringAsFixed(0)}x'
+        '${win.height.toStringAsFixed(0)}';
+    _pipDisplaySize = '${disp.width.toStringAsFixed(0)}x'
+        '${disp.height.toStringAsFixed(0)}';
+    // 横竖屏时窗口与屏幕同为旋转后尺寸；若宿主报未旋转屏幕尺寸，
+    // 用长短边对齐再算比例，避免误判。
+    final winLong = win.width > win.height ? win.width : win.height;
+    final winShort = win.width > win.height ? win.height : win.width;
+    final dispLong = disp.width > disp.height ? disp.width : disp.height;
+    final dispShort = disp.width > disp.height ? disp.height : disp.width;
+    final longRatio = winLong / dispLong;
+    final shortRatio = winShort / dispShort;
+    final areaRatio = longRatio * shortRatio;
+    final bool small;
+    if (_pipWindowSmall) {
+      small = !(areaRatio > 0.93 || shortRatio > 0.95);
+    } else {
+      small = shortRatio < 0.88 && longRatio <= 1.02 && areaRatio < 0.85;
+    }
+    if (small != _pipWindowSmall) {
+      _pipWindowSmall = small;
+    }
+    _updatePipWindowActive();
+  }
 
   bool get pictureSettingsActive =>
       !Pref.pipOnlyPicture || pipWindowActive.value || picturePreview.value;
@@ -180,8 +252,9 @@ class PlPlayerController
       pictureSettingsActive ? videoStretchY.value : 1.0;
   double get effVideoOffsetY =>
       pictureSettingsActive ? videoOffsetY.value : 0.0;
-  double get effDanmakuOffsetY =>
-      pictureSettingsActive ? DanmakuOptions.danmakuOffsetY.value : 0.0;
+
+  /// 弹幕偏移全程生效，不受 PiP 门控。
+  double get effDanmakuOffsetY => DanmakuOptions.danmakuOffsetY.value;
 
   late final RxBool continuePlayInBackground =
       Pref.continuePlayInBackground.obs;
@@ -465,7 +538,8 @@ class PlPlayerController
   bool get isPipHeatSaving => _pipHeatSavingApplied;
 
   void onPipActiveChanged(bool active) {
-    pipWindowActive.value = active;
+    _pipOwnActive = active;
+    _updatePipWindowActive();
     if (active) {
       _applyPipHeatSaving();
     } else {
@@ -474,33 +548,20 @@ class PlPlayerController
   }
 
   void _applyPipHeatSaving() {
-    if (_pipHeatSavingApplied || !Pref.pipDownscale) return;
+    if (_pipHeatSavingApplied) return;
     final player = _videoPlayerController;
     if (player == null) return;
+    // 降档关且非 iOS 自家 PiP 时无需动 vf/弹幕（Android 小窗靠
+    // Transform 拉伸，整窗捕获）。
+    if (!Pref.pipDownscale && !(Platform.isIOS && _pipOwnActive)) return;
     _pipHeatSavingApplied = true;
     try {
       _vfBeforePip = player.getProperty('vf');
     } catch (_) {
       _vfBeforePip = null;
     }
-    try {
-      final state = player.state;
-      final w = state.width == 0 ? (width ?? 0) : state.width;
-      final h = state.height == 0 ? (height ?? 0) : state.height;
-      // 长边封顶 960：横屏 scale=w=960:h=-2，竖屏对称，避免把小尺寸
-      // 源放大；长边已 <=960 不动。尺寸未知时按横屏兜底。
-      if (w > 960 && w >= h) {
-        player.setProperty('vf', 'scale=w=960:h=-2');
-      } else if (h > 960) {
-        player.setProperty('vf', 'scale=w=-2:h=960');
-      } else if (w == 0 || h == 0) {
-        player.setProperty('vf', 'scale=w=960:h=-2');
-      }
-    } catch (e) {
-      // vf 不可用（如内置 libmpv 未编 lavfi scale）时不崩，靠设置开关
-      // 关闭本功能；退出时仍会清除 vf 恢复。
-      if (kDebugMode) debugPrint('pip vf downscale failed: $e');
-    }
+    _applyPipVf();
+    if (!Pref.pipDownscale) return;
     if (superResolutionType.value != SuperResolutionType.disable) {
       _shaderSuspendedForPip = true;
       // 直接清 glsl-shaders，不走 setShader(disable)：那会把用户存量
@@ -512,6 +573,77 @@ class PlPlayerController
       );
     }
     danmakuController?.pause();
+  }
+
+  /// PaJiPaJi 第六批：PiP vf 合并计算。iOS 自家系统 PiP 只拷 mpv
+  /// 视频帧，Flutter Transform 拉伸不进小窗，拉伸/上下移动必须在
+  /// mpv 层做；与第一批降档（长边封顶 960）合并成一条 vf 防覆盖。
+  /// 全局 PiP 捕获整窗，Transform 已生效，不走这里（_pipOwnActive
+  /// 为假时拉伸因子取 1，只做降档）。
+  void _applyPipVf() {
+    final player = _videoPlayerController;
+    if (player == null) return;
+    try {
+      final state = player.state;
+      final w = state.width == 0 ? (width ?? 0) : state.width;
+      final h = state.height == 0 ? (height ?? 0) : state.height;
+      final ownIos = Platform.isIOS && _pipOwnActive;
+      final sx = ownIos ? effVideoStretchX : 1.0;
+      final sy = ownIos ? effVideoStretchY : 1.0;
+      final offY = ownIos ? effVideoOffsetY : 0.0;
+      if (w == 0 || h == 0) {
+        // 尺寸未知按横屏兜底降档（原第一批行为）
+        if (Pref.pipDownscale) {
+          player.setProperty('vf', 'scale=w=960:h=-2');
+        }
+        return;
+      }
+      var outW = w * sx;
+      var outH = h * sy;
+      if (Pref.pipDownscale) {
+        final longEdge = outW > outH ? outW : outH;
+        if (longEdge > 960) {
+          final k = 960 / longEdge;
+          outW *= k;
+          outH *= k;
+        }
+      }
+      int even(double v) {
+        final i = v.round();
+        return i.isEven ? i : i + 1;
+      }
+
+      final ow = even(outW);
+      final oh = even(outH);
+      // 上下移动：面板 px 按逻辑屏高 844 比例换算到输出帧高
+      var d = (offY * oh / 844).round();
+      final maxD = (oh * 0.45).round();
+      d = d.clamp(-maxD, maxD);
+      if (d.isOdd) d += d > 0 ? 1 : -1;
+      if (ow == w && oh == h && d == 0) {
+        player.setProperty('vf', _vfBeforePip ?? '');
+        return;
+      }
+      var vf = 'scale=w=$ow:h=$oh';
+      if (d != 0) {
+        // pad 出黑边再 crop 回原高，实现画面上下移
+        vf += ',pad=w=iw:h=ih+${d.abs()}:x=0:y=${d > 0 ? d : 0}'
+            ',crop=w=iw:h=ih-${d.abs()}:x=0:y=${d > 0 ? 0 : -d}';
+      }
+      player.setProperty('vf', vf);
+      if (Pref.bgDebugLog) debugPrint('[PaJiPaJi-pip] vf=$vf');
+    } catch (e) {
+      // vf 不可用（如内置 libmpv 未编 lavfi scale）时不崩，靠设置开关
+      // 关闭降档；退出时仍会清除 vf 恢复。
+      if (kDebugMode) debugPrint('pip vf failed: $e');
+    }
+  }
+
+  /// PiP 中改拉伸/移动即时重算 vf（面板预览或设置页改值）。
+  void _refreshPipVf() {
+    if (_pipHeatSavingApplied && Platform.isIOS && _pipOwnActive) {
+      _applyPipVf();
+    }
   }
 
   void _restorePipHeatSaving() {
@@ -599,16 +731,20 @@ class PlPlayerController
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _bgLog('lifecycle $state playing=${playerStatus.isPlaying}');
-    // PaJiPaJi 第五批联动 LiveContainer 全局 PiP：全局小窗时 guest
-    // 不在前台，播放中切后台即视为小窗态应用画面设置；
-    // 回前台恢复默认（自家 PiP 仍激活时以 PiP 状态为准）。
+    // PaJiPaJi 第五/六批联动 LiveContainer 全局 PiP：三路信号或门
+    // （自家 PiP 回调/窗口尺寸/切后台）。全局小窗时 guest 仍前台，
+    // 靠 didChangeMetrics 窗口尺寸命中；切后台播放中作兜底信号，
+    // 回前台清后台信号（其余信号仍以各自状态为准）。
     if (state == AppLifecycleState.resumed) {
-      pipWindowActive.value =
+      _pipBackground = false;
+      _pipOwnActive =
           (Platform.isIOS && IOSPipHelper.isActive) ||
           (Platform.isAndroid && AndroidHelper.isPipMode);
+      didChangeMetrics();
     } else if (playerStatus.isPlaying) {
-      pipWindowActive.value = true;
+      _pipBackground = true;
     }
+    _updatePipWindowActive();
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
       shedMemoryForBackground();
@@ -889,6 +1025,8 @@ class PlPlayerController
   // 添加一个私有构造函数
   PlPlayerController._() {
     addObserverMobile(this);
+    // 第六批：初始窗口尺寸判定（已在小窗内打开播放页时也命中）
+    didChangeMetrics();
     if (PlatformUtils.isMobile && !DeviceUtils.isChromeOS) {
       _orientationListener = NativeDeviceOrientationPlatform.instance
           .onOrientationChanged(
