@@ -592,7 +592,9 @@ class VideoDetailController extends GetxController
               textColor: theme.colorScheme.onSecondaryContainer,
               padding: const .symmetric(horizontal: 8, vertical: 4),
               fontSize: 14,
-              text: item is SegmentModel
+              text: item is UndoSkipItem
+                  ? '已跳过${item.segment.segmentType.shortTitle} · 点击撤销'
+                  : item is SegmentModel
                   ? '跳过: ${item.segmentType.shortTitle}'
                   : '上次看到第${(item as int) + 1}P，点击跳转',
               onTap: (_) {
@@ -605,6 +607,11 @@ class VideoDetailController extends GetxController
                     if (kDebugMode) debugPrint('$e');
                     SmartDialog.showToast('跳转失败');
                   }
+                  onRemoveItem(listData.indexOf(item), item);
+                } else if (item is UndoSkipItem) {
+                  item.segment.undoSuppressed = true;
+                  item.segment.hasSkipped = true;
+                  onSeek(Duration(milliseconds: item.segment.segment.$1));
                   onRemoveItem(listData.indexOf(item), item);
                 } else if (item is SegmentModel) {
                   onSkip(item);
@@ -860,6 +867,12 @@ class VideoDetailController extends GetxController
     }
     if (PlatformUtils.isMobile || Platform.isLinux) {
       final isWiFi = await ConnectivityUtils.isWiFi;
+      // 第十五批: 低温观看开时, 手动切过的高画质缓存下一集过期,
+      // 回到封顶(播放中手动切当前集不受影响)
+      if (Pref.lowTempWatch &&
+          (plPlayerController.cacheVideoQa ?? 0) > Pref.defaultVideoQa) {
+        plPlayerController.cacheVideoQa = null;
+      }
       if (plPlayerController.cacheVideoQa == null) {
         plPlayerController
           ..cacheVideoQa = isWiFi

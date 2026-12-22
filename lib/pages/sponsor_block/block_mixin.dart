@@ -98,6 +98,7 @@ mixin BlockMixin on GetxController {
         //       '${position.inSeconds},,${item.segment.first},,${item.segment.second},,${item.skipType.name},,${item.hasSkipped}');
         // }
         if (msPos >= item.segment.$1 && msPos < item.segment.$2) {
+          if (item.undoSuppressed) break;
           switch (item.skipType) {
             case SkipType.alwaysSkip:
               onSkip(item);
@@ -119,6 +120,7 @@ mixin BlockMixin on GetxController {
           }
           break;
         } else {
+          item.undoSuppressed = false;
           switch (item.skipType) {
             case .skipManually:
               item.hasSkipped = false;
@@ -224,6 +226,9 @@ mixin BlockMixin on GetxController {
   Future<void>? onSeek(Duration duration);
 
   void _skipToast(SegmentModel item) {
+    // 第十五批: 自动跳后出可撤销提示条(复用手动跳过提示机制),
+    // 不受 autoPlay 门控, 误跳能一键回去看; Toast 保留原门控。
+    onAddItem(UndoSkipItem(item));
     if (autoPlay && Pref.blockToast) {
       _showBlockToast('已跳过${item.segmentType.shortTitle}片段');
     }
@@ -234,7 +239,11 @@ mixin BlockMixin on GetxController {
 
   Future<void> onSkip(SegmentModel item, {bool isSkip = true}) async {
     try {
-      await onSeek(Duration(milliseconds: item.segment.$2));
+      // 第十五批安全尾: 标注结束点常多圈正文, 少跳400ms少吃一点;
+      // 片段本身不足1秒时整段跳。
+      final end = item.segment.$2;
+      final target = end - item.segment.$1 > 1000 ? end - 400 : end;
+      await onSeek(Duration(milliseconds: target));
       if (isSkip) {
         _skipToast(item);
       } else {
@@ -484,4 +493,11 @@ mixin BlockMixin on GetxController {
     }
     super.onClose();
   }
+}
+
+/// 第十五批: 自动跳过后的撤销提示条数据, buildItem 识别后
+/// 显示「已跳过X · 点击撤销」, 点击 seek 回片段起点。
+class UndoSkipItem {
+  UndoSkipItem(this.segment);
+  final SegmentModel segment;
 }

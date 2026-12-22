@@ -41,6 +41,7 @@ class _PlDanmakuState extends State<PlDanmaku> {
   late final PlDanmakuController _plDanmakuController;
   DanmakuController<DanmakuExtra>? _controller;
   int latestAddedPosition = -1;
+  int _lastMaskPos = -100000;
 
   @override
   void initState() {
@@ -94,8 +95,16 @@ class _PlDanmakuState extends State<PlDanmaku> {
 
   @pragma('vm:notify-debugger-on-exception')
   void videoPositionListen(Duration position) {
-    // PaJiPaJi 第十三批: 防挡蒙版跟随位置更新（100ms 节奏，暂停也更新）
-    DanmakuMaskService.update(position.inMilliseconds);
+    // 第十五批: 蒙版更新门控治发热/掉帧。弹幕关时不更新;
+    // 暂停时只在位置跳变(seek)更新一次, 不随位置流空转解析。
+    if (playerController.enableShowDanmaku.value) {
+      final ms = position.inMilliseconds;
+      if (playerController.playerStatus.isPlaying ||
+          (ms - _lastMaskPos).abs() > 1000) {
+        _lastMaskPos = ms;
+        DanmakuMaskService.update(ms);
+      }
+    }
     if (_controller == null || !playerController.enableShowDanmaku.value) {
       return;
     }

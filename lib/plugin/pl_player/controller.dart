@@ -256,6 +256,15 @@ class PlPlayerController
   void _updatePipWindowActive() {
     pipWindowActive.value =
         _pipOwnActive || _pipWindowSmall || _pipBackground || _pipLcMirror;
+    // 第十五批: 调试串只在角标/日志开时拼, 800ms 轮询不白拼
+    if (!Pref.pipDebugOverlay && !Pref.bgDebugLog) {
+      if (pipWindowActive.value || manualDelayedActive.value) {
+        _applyPipHeatSaving();
+      } else {
+        _restorePipHeatSaving();
+      }
+      return;
+    }
     final info =
         // PaJiPaJi 第九批：角标带构建号，截图可确认装的是新包；
         // ovl:removed 标记 PlayerOverlayLayout 已整层移除。
@@ -700,6 +709,7 @@ class PlPlayerController
   // 靠生命周期/进度对账 isPipMode。
   bool _pipHeatSavingApplied = false;
   String? _vfBeforePip;
+  String? _lastPipVf; // 第十五批: vf 相同不重复下发, 防音频连带抖动
   bool _shaderSuspendedForPip = false;
   int _androidPipEnterPendingSinceMs = 0;
   int _lastAndroidPipSyncMs = 0;
@@ -724,6 +734,7 @@ class PlPlayerController
     // Transform 拉伸，整窗捕获）。
     if (!Pref.pipDownscale && !(Platform.isIOS && _pipOwnActive)) return;
     _pipHeatSavingApplied = true;
+    DanmakuOptions.pipHeatActive = true;
     try {
       _vfBeforePip = player.getProperty('vf');
     } catch (_) {
@@ -795,7 +806,10 @@ class PlPlayerController
       d = d.clamp(-maxD, maxD);
       if (d.isOdd) d += d > 0 ? 1 : -1;
       if (ow == w && oh == h && d == 0) {
-        player.setProperty('vf', _vfBeforePip ?? '');
+        if (_lastPipVf != (_vfBeforePip ?? '')) {
+          _lastPipVf = _vfBeforePip ?? '';
+          player.setProperty('vf', _lastPipVf!);
+        }
         return;
       }
       var vf = 'scale=w=$ow:h=$oh';
@@ -804,6 +818,8 @@ class PlPlayerController
         vf += ',pad=w=iw:h=ih+${d.abs()}:x=0:y=${d > 0 ? d : 0}'
             ',crop=w=iw:h=ih-${d.abs()}:x=0:y=${d > 0 ? 0 : -d}';
       }
+      if (_lastPipVf == vf) return;
+      _lastPipVf = vf;
       player.setProperty('vf', vf);
       if (Pref.bgDebugLog) debugPrint('[PaJiPaJi-pip] vf=$vf');
     } catch (e) {
@@ -823,6 +839,8 @@ class PlPlayerController
   void _restorePipHeatSaving() {
     if (!_pipHeatSavingApplied) return;
     _pipHeatSavingApplied = false;
+    DanmakuOptions.pipHeatActive = false;
+    _lastPipVf = null;
     _androidPipEnterPendingSinceMs = 0;
     final player = _videoPlayerController;
     if (player != null) {
@@ -1797,7 +1815,17 @@ class PlPlayerController
 
     danmakuController?.clear();
     try {
-      await _videoPlayerController?.seek(position);
+      // 第十五批: seek 音量下潜淡入, 防落点瞬态爆音/咔哒。
+      // 目标音量与限幅路对账(Pref.playerVolume), 不写乱状态。
+      final player = _videoPlayerController;
+      final dip = PlatformUtils.isMobile && playerStatus.isPlaying;
+      if (dip) {
+        unawaited(setVolumeCapped(player, Pref.playerVolume / 500));
+      }
+      await player?.seek(position);
+      if (dip) {
+        unawaited(setVolumeCapped(player, Pref.playerVolume / 100));
+      }
       _updateIOSPip(position);
     } catch (e) {
       if (kDebugMode) debugPrint('seek failed: $e');
@@ -1835,9 +1863,9 @@ class PlPlayerController
       await seekTo(Duration.zero);
     }
 
-    await _videoPlayerController?.play();
-
+    // 第十五批: 先激活会话再出声, 防路由/采样率变动 pop 声
     audioSessionHandler?.setActive(true);
+    await _videoPlayerController?.play();
 
     playerStatus = .playing;
   }
@@ -2291,6 +2319,8 @@ class PlPlayerController
       IOSPipHelper.dispose();
     }
     _timer?.cancel();
+    _pipPollTimer?.cancel(); // 第十五批: 防僵尸轮询
+    _manualDelayTimer?.cancel();
     // _position.close();
     // _playerEventSubs?.cancel();
     // _sliderPosition.close();

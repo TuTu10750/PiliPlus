@@ -113,23 +113,45 @@ abstract final class Pref {
     ),
   );
 
+  /// 第十五批: 空降默认收敛(爸爸反馈误跳正常内容)。社区标注边界
+  /// 不可靠, 自动跳只留 sponsor/intro/outro/padding; 三连/自我推广
+  /// 改手动提示; 离题/回顾/音乐非音乐/惊吓/独家/精彩仅显示。
+  static SkipType _blockDefault(SegmentType i) => switch (i) {
+    .sponsor || .intro || .outro || .padding => .skipOnce,
+    .selfpromo || .interaction => .skipManually,
+    _ => .showOnly,
+  };
+
   static List<Pair<SegmentType, SkipType>> get blockSettings {
     final list = _setting.get(SettingBoxKey.blockSettings) as List?;
     if (list == null || list.length > SegmentType.values.length) {
       return SegmentType.values
-          .map((i) => Pair(first: i, second: SkipType.skipOnce))
+          .map((i) => Pair(first: i, second: _blockDefault(i)))
           .toList();
     }
-    return SegmentType.values
-        .map(
-          (item) => Pair<SegmentType, SkipType>(
-            first: item,
-            second: item.index < list.length
-                ? .values[list[item.index]]
-                : .skipOnce,
-          ),
-        )
-        .toList();
+    // 一次性迁移: 存量整表多为旧默认全 skipOnce, 把高误跳分类
+    // 从 skipOnce 降到新默认; 用户改过的其他值不动。迁移后用户
+    // 再改回自动跳不会被二次迁移。
+    const migKey = 'blockSettingsMig15';
+    final migrated = _setting.get(migKey) == true;
+    final result = SegmentType.values.map((item) {
+      var t = item.index < list.length
+          ? SkipType.values[list[item.index]]
+          : _blockDefault(item);
+      if (!migrated && t == SkipType.skipOnce) {
+        final d = _blockDefault(item);
+        if (d != SkipType.skipOnce) t = d;
+      }
+      return Pair<SegmentType, SkipType>(first: item, second: t);
+    }).toList();
+    if (!migrated) {
+      _setting.put(migKey, true);
+      _setting.put(
+        SettingBoxKey.blockSettings,
+        result.map((e) => e.second.index).toList(),
+      );
+    }
+    return result;
   }
 
   static List<Color> get blockColor {
@@ -339,7 +361,7 @@ abstract final class Pref {
       _setting.get(SettingBoxKey.showDynInteraction, defaultValue: true);
 
   static double get blockLimit =>
-      _setting.get(SettingBoxKey.blockLimit, defaultValue: 0.0);
+      _setting.get(SettingBoxKey.blockLimit, defaultValue: 1.0);
 
   static double get refreshDisplacement => _setting.get(
     SettingBoxKey.refreshDisplacement,

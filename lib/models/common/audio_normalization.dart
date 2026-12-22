@@ -123,12 +123,13 @@ mixin AudioNormalizationMixin {
 
   /// [volume] > 1.0 时返回防削波的增益滤镜串，否则返回 null。
   ///
-  /// level=0 关闭 alimiter 的自动电平（不做归一化），limit=1 即 0dBFS。
+  /// level=0 关闭 alimiter 的自动电平（不做归一化），limit=0.89 约 -1dB，
+  /// 给重采样样本间峰值留余量（第十五批，爸爸反馈爆音）。
   static String? _boostAf(double volume) {
     if (volume <= 1.0) return null;
     // mpv 的音量是三次方曲线：gain = v^3
     final db = (60 * math.log(volume) / math.ln10 * 2).round() / 2;
     final gain = math.pow(10, db / 20).toDouble();
-    return 'alimiter=level_in=${gain.toStringAsFixed(3)}:limit=1:level=0';
+    return 'alimiter=level_in=${gain.toStringAsFixed(3)}:limit=0.89:level=0';
   }
 }

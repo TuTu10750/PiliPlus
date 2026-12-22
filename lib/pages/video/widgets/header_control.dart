@@ -388,7 +388,8 @@ class HeaderControlState extends State<HeaderControl>
                         onTap: () => showPlayerVolumeDialog(
                           context,
                           () => (context as Element).markNeedsBuild(),
-                          onChanged: player.setVolume,
+                          // 第十五批: 走限幅路, 直调 setVolume(200-300) 无限幅硬削波爆音
+                          onChanged: (v) => plPlayerController.setVolumeCapped(player, v / 100),
                         ),
                       ),
                     ),
