@@ -78,6 +78,25 @@ abstract final class DanmakuMaskService {
     }
   }
 
+  /// 第十五批: 切后台/退视频清静态蒙版降足迹(整份webmask+段缓存
+  /// 此前常驻到下个视频)。回前台同视频开关开时补下载。
+  static void clearForBackground() {
+    _mask = null;
+    _loadedCid = -1;
+    _frameTime = -1;
+    _lastBucket = -1;
+    current.value = null;
+  }
+
+  static void reloadIfNeeded() {
+    final cid = _cid;
+    final url = _pendingUrl;
+    if (cid != null && url != null && url.isNotEmpty && _mask == null &&
+        DanmakuOptions.danmakuMask.value) {
+      _download(cid, url);
+    }
+  }
+
   /// 面板开关打开时补下载当前视频蒙版；关时立即撤裁剪。
   static void onEnabledChanged(bool enabled) {
     if (!enabled) {

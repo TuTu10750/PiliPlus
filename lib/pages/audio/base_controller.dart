@@ -139,7 +139,12 @@ mixin BaseAudioController<T>
   Future<void> onPause() async {
     if (player == null) return;
     await player!.pause();
-    await audioSessionHandler?.setActive(false);
+    // 第十五批: 与播放器路径一致, 保活开不释放会话
+    if (Pref.bgKeepAliveAudio) {
+      await audioSessionHandler?.reassertKeepAlive();
+    } else {
+      await audioSessionHandler?.setActive(false);
+    }
   }
 
   Future<void>? playOrPause() {

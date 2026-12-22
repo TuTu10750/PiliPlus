@@ -2350,7 +2350,11 @@ class PlPlayerController
     _videoPlayerController = null;
     _videoController = null;
     _instance = null;
-    videoPlayerServiceHandler?.clear();
+    // 第十五批断链修复: 保活开时不抹 Now Playing(第四批保留逻辑
+    // 此前被这里无条件 clear 否决, 回主页系统不再按音频App对待)
+    if (!Pref.bgKeepAliveAudio) {
+      videoPlayerServiceHandler?.clear();
+    }
   }
 
   static void updatePlayCount() {

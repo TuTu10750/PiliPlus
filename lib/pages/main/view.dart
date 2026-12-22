@@ -8,7 +8,11 @@ import 'package:PiliPlus/common/widgets/main_layout.dart';
 import 'package:PiliPlus/common/widgets/route_aware_mixin.dart';
 import 'package:PiliPlus/models/common/nav_bar_config.dart';
 import 'package:PiliPlus/pages/home/view.dart';
+import 'package:PiliPlus/pages/danmaku/danmaku_mask.dart';
 import 'package:PiliPlus/pages/main/controller.dart';
+import 'package:PiliPlus/services/service_locator.dart'
+    show audioSessionHandler;
+import 'package:PiliPlus/utils/storage_pref.dart' show Pref;
 import 'package:PiliPlus/utils/android/bindings.g.dart';
 import 'package:PiliPlus/utils/app_scheme.dart';
 import 'package:PiliPlus/utils/desktop/tray_controller.dart';
@@ -99,8 +103,16 @@ class _MainAppState extends PopScopeState<MainApp>
       // PaJiPaJi 切后台轻量化：清图片缓存降内存足迹，降低被杀概率
       PaintingBinding.instance.imageCache.clear();
       PaintingBinding.instance.imageCache.clearLiveImages();
+      DanmakuMaskService.clearForBackground();
+      // 第十五批断链修复: 主页/从未播放切后台也重申保活会话
+      // (此前只有播放器暂停路径重申, 主页挂后台保活等于没开;
+      // 无渲染不 duck 不压音量)
+      if (Pref.bgKeepAliveAudio) {
+        audioSessionHandler?.reassertKeepAlive();
+      }
     }
     if (state == AppLifecycleState.resumed) {
+      DanmakuMaskService.reloadIfNeeded();
       _mainController
         ..checkUnreadDynamic()
         ..checkDefaultSearch(true)
