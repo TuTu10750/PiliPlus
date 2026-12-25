@@ -195,6 +195,15 @@ class PlPlayerController
   final RxBool picturePreview = false.obs;
   final RxBool manualPipStretchArmed = Pref.manualPipStretchArmed.obs;
   final RxBool manualDelayedActive = false.obs;
+
+  /// 第十四批：竖屏视频不拉伸开关（默认开，持久化）。
+  final RxBool verticalNoStretch = Pref.verticalNoStretch.obs;
+
+  void setVerticalNoStretch(bool v) {
+    verticalNoStretch.value = v;
+    setting.put(SettingBoxKey.verticalNoStretch, v);
+    _refreshPipVf();
+  }
   Timer? _manualDelayTimer;
 
   void setManualPipStretchArmed(bool armed) {
@@ -247,6 +256,15 @@ class PlPlayerController
   void _updatePipWindowActive() {
     pipWindowActive.value =
         _pipOwnActive || _pipWindowSmall || _pipBackground || _pipLcMirror;
+    // 第十五批: 调试串只在角标/日志开时拼, 800ms 轮询不白拼
+    if (!Pref.pipDebugOverlay && !Pref.bgDebugLog) {
+      if (pipWindowActive.value || manualDelayedActive.value) {
+        _applyPipHeatSaving();
+      } else {
+        _restorePipHeatSaving();
+      }
+      return;
+    }
     final info =
         // PaJiPaJi 第九批：角标带构建号，截图可确认装的是新包；
         // ovl:removed 标记 PlayerOverlayLayout 已整层移除。
@@ -381,12 +399,37 @@ class PlPlayerController
       // 信号全不可见时走关面板延时应用这一路。
       manualDelayedActive.value;
 
-  double get effVideoStretchX =>
-      pictureSettingsActive ? videoStretchX.value : 1.0;
-  double get effVideoStretchY =>
-      pictureSettingsActive ? videoStretchY.value : 1.0;
-  double get effVideoOffsetY =>
-      pictureSettingsActive ? videoOffsetY.value : 0.0;
+  /// 视频宽高比（宽/高）；尺寸未知返回 null，按横版旧行为处理。
+  double? get videoAspect {
+    final state = _videoPlayerController?.state;
+    final w = (state != null && state.width != 0) ? state.width : width;
+    final h = (state != null && state.height != 0) ? state.height : height;
+    if (w == null || h == null || w == 0 || h == 0) return null;
+    return w / h;
+  }
+
+  /// 第十四批：竖版/方版（宽高比<=1）且开关开时不套拉伸与上下
+  /// 移动，完整显示不裁切；横版照常。防挡蒙版读同一组 eff 值，
+  /// 自动对齐不回归。自家 PiP vf 同样读 eff 值，一并收敛。
+  bool get _stretchSuppressedForVertical {
+    if (!verticalNoStretch.value) return false;
+    final aspect = videoAspect;
+    if (aspect != null) return aspect <= 1.0;
+    return _isVertical;
+  }
+
+  double get effVideoStretchX => pictureSettingsActive &&
+          !_stretchSuppressedForVertical
+      ? videoStretchX.value
+      : 1.0;
+  double get effVideoStretchY => pictureSettingsActive &&
+          !_stretchSuppressedForVertical
+      ? videoStretchY.value
+      : 1.0;
+  double get effVideoOffsetY => pictureSettingsActive &&
+          !_stretchSuppressedForVertical
+      ? videoOffsetY.value
+      : 0.0;
 
   /// 弹幕偏移全程生效，不受 PiP 门控。
   double get effDanmakuOffsetY => DanmakuOptions.danmakuOffsetY.value;
@@ -411,28 +454,6 @@ class PlPlayerController
   late final tryLook = !Accounts.get(AccountType.video).isLogin && Pref.p1080;
 
   late DataSource dataSource;
-
-  /// PaJiPaJi 第十六批：链接打开失败时轮换 CDN 域名重试。
-  /// 此前 refreshPlayer 重开同一条死链无限失败（个别视频先挂、
-  /// 后全部挂，上游 #3762/#3769 同期报告 CDN 连接超时）。
-  int _cdnRotateIndex = 0;
-  static const _cdnRotateHosts = [
-    'upos-sz-mirrorcos.bilivideo.com',
-    'upos-sz-mirrorali.bilivideo.com',
-    'upos-sz-mirrorhw.bilivideo.com',
-    'upos-sz-mirrorcosb.bilivideo.com',
-    'upos-sz-mirroralib.bilivideo.com',
-    'upos-sz-mirrorhwb.bilivideo.com',
-  ];
-
-  String _rewriteCdnHost(String url, String host) {
-    final uri = Uri.tryParse(url);
-    if (uri == null || !uri.path.contains('/upgcxcode/')) return url;
-    return uri.replace(host: host, port: 443).toString();
-  }
-
-  String get _currentCdnHost =>
-      Uri.tryParse(dataSource.videoSource)?.host ?? 'unknown';
 
   Timer? _timer;
 
@@ -688,6 +709,7 @@ class PlPlayerController
   // 靠生命周期/进度对账 isPipMode。
   bool _pipHeatSavingApplied = false;
   String? _vfBeforePip;
+  String? _lastPipVf; // 第十五批: vf 相同不重复下发, 防音频连带抖动
   bool _shaderSuspendedForPip = false;
   int _androidPipEnterPendingSinceMs = 0;
   int _lastAndroidPipSyncMs = 0;
@@ -712,6 +734,7 @@ class PlPlayerController
     // Transform 拉伸，整窗捕获）。
     if (!Pref.pipDownscale && !(Platform.isIOS && _pipOwnActive)) return;
     _pipHeatSavingApplied = true;
+    DanmakuOptions.pipHeatActive = true;
     try {
       _vfBeforePip = player.getProperty('vf');
     } catch (_) {
@@ -783,7 +806,10 @@ class PlPlayerController
       d = d.clamp(-maxD, maxD);
       if (d.isOdd) d += d > 0 ? 1 : -1;
       if (ow == w && oh == h && d == 0) {
-        player.setProperty('vf', _vfBeforePip ?? '');
+        if (_lastPipVf != (_vfBeforePip ?? '')) {
+          _lastPipVf = _vfBeforePip ?? '';
+          player.setProperty('vf', _lastPipVf!);
+        }
         return;
       }
       var vf = 'scale=w=$ow:h=$oh';
@@ -792,6 +818,8 @@ class PlPlayerController
         vf += ',pad=w=iw:h=ih+${d.abs()}:x=0:y=${d > 0 ? d : 0}'
             ',crop=w=iw:h=ih-${d.abs()}:x=0:y=${d > 0 ? 0 : -d}';
       }
+      if (_lastPipVf == vf) return;
+      _lastPipVf = vf;
       player.setProperty('vf', vf);
       if (Pref.bgDebugLog) debugPrint('[PaJiPaJi-pip] vf=$vf');
     } catch (e) {
@@ -811,6 +839,8 @@ class PlPlayerController
   void _restorePipHeatSaving() {
     if (!_pipHeatSavingApplied) return;
     _pipHeatSavingApplied = false;
+    DanmakuOptions.pipHeatActive = false;
+    _lastPipVf = null;
     _androidPipEnterPendingSinceMs = 0;
     final player = _videoPlayerController;
     if (player != null) {
@@ -1525,6 +1555,27 @@ class PlPlayerController
     );
   }
 
+
+  /// PaJiPaJi 第十六批：链接打开失败时轮换 CDN 域名重试。
+  int _cdnRotateIndex = 0;
+  static const _cdnRotateHosts = [
+    'upos-sz-mirrorcos.bilivideo.com',
+    'upos-sz-mirrorali.bilivideo.com',
+    'upos-sz-mirrorhw.bilivideo.com',
+    'upos-sz-mirrorcosb.bilivideo.com',
+    'upos-sz-mirroralib.bilivideo.com',
+    'upos-sz-mirrorhwb.bilivideo.com',
+  ];
+
+  String _rewriteCdnHost(String url, String host) {
+    final uri = Uri.tryParse(url);
+    if (uri == null || !uri.path.contains('/upgcxcode/')) return url;
+    return uri.replace(host: host, port: 443).toString();
+  }
+
+  String get _currentCdnHost =>
+      Uri.tryParse(dataSource.videoSource)?.host ?? 'unknown';
+
   Future<void>? refreshPlayer({bool rotateCdn = false}) {
     if (dataSource is FileSource) {
       return null;
@@ -1532,7 +1583,6 @@ class PlPlayerController
     if (_videoPlayerController case final ctr? when (ctr.current.isNotEmpty)) {
       final position = isLive ? null : ctr.state.position;
       if (rotateCdn && !isLive && dataSource is NetworkSource) {
-        // 轮换到下一个 CDN 域名重建 EDL（视频+音频同换、去非标端口）
         final host =
             _cdnRotateHosts[_cdnRotateIndex % _cdnRotateHosts.length];
         _cdnRotateIndex++;
@@ -1771,8 +1821,6 @@ class PlPlayerController
               //   debugPrint("_buffered.value: ${_buffered.value}");
               // }
               if (isBuffering.value && buffered.value == 0) {
-                // PaJiPaJi 第十六批：带域名提示便于截图定层，
-                // 轮换 CDN 域名重试而非重开同一条死链
                 SmartDialog.showToast(
                   '视频链接打开失败（$_currentCdnHost），换线路重试中',
                   displayTime: const Duration(milliseconds: 1500),
@@ -1814,7 +1862,17 @@ class PlPlayerController
 
     danmakuController?.clear();
     try {
-      await _videoPlayerController?.seek(position);
+      // 第十五批: seek 音量下潜淡入, 防落点瞬态爆音/咔哒。
+      // 目标音量与限幅路对账(Pref.playerVolume), 不写乱状态。
+      final player = _videoPlayerController;
+      final dip = PlatformUtils.isMobile && playerStatus.isPlaying;
+      if (dip) {
+        unawaited(setVolumeCapped(player, Pref.playerVolume / 500));
+      }
+      await player?.seek(position);
+      if (dip) {
+        unawaited(setVolumeCapped(player, Pref.playerVolume / 100));
+      }
       _updateIOSPip(position);
     } catch (e) {
       if (kDebugMode) debugPrint('seek failed: $e');
@@ -1852,9 +1910,9 @@ class PlPlayerController
       await seekTo(Duration.zero);
     }
 
-    await _videoPlayerController?.play();
-
+    // 第十五批: 先激活会话再出声, 防路由/采样率变动 pop 声
     audioSessionHandler?.setActive(true);
+    await _videoPlayerController?.play();
 
     playerStatus = .playing;
   }
@@ -2308,6 +2366,8 @@ class PlPlayerController
       IOSPipHelper.dispose();
     }
     _timer?.cancel();
+    _pipPollTimer?.cancel(); // 第十五批: 防僵尸轮询
+    _manualDelayTimer?.cancel();
     // _position.close();
     // _playerEventSubs?.cancel();
     // _sliderPosition.close();
@@ -2337,7 +2397,11 @@ class PlPlayerController
     _videoPlayerController = null;
     _videoController = null;
     _instance = null;
-    videoPlayerServiceHandler?.clear();
+    // 第十五批断链修复: 保活开时不抹 Now Playing(第四批保留逻辑
+    // 此前被这里无条件 clear 否决, 回主页系统不再按音频App对待)
+    if (!Pref.bgKeepAliveAudio) {
+      videoPlayerServiceHandler?.clear();
+    }
   }
 
   static void updatePlayCount() {
