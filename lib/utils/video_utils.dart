@@ -38,6 +38,19 @@ abstract final class VideoUtils {
   }) {
     defaultCDNService ??= cdnService;
 
+    // PaJiPaJi 第十六批：backup_url 常带 :4483 等非标准端口，
+    // 该端口在部分网络下连接超时（上游 #3769 实锤），有无端口
+    // 候选时先剔除带端口的，避免选到死链。
+    final urlList = urls.toList();
+    bool hasOddPort(String u) {
+      final p = Uri.tryParse(u)?.port ?? 0;
+      return p != 0 && p != 443 && p != 80;
+    }
+
+    if (urlList.any((u) => !hasOddPort(u))) {
+      urls = urlList.where((u) => !hasOddPort(u));
+    }
+
     if (defaultCDNService == CDNService.baseUrl) {
       return urls.first;
     }
