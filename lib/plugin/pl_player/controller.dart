@@ -1,6 +1,6 @@
-import 'dart:async' show StreamSubscription, Timer, unawaited;
+import 'dart:async' show Completer, StreamSubscription, Timer, unawaited;
 import 'dart:convert' show ascii, utf8;
-import 'dart:io' show Platform;
+import 'dart:io' show HttpClient, Platform;
 import 'dart:math' show max, min;
 import 'dart:ui' as ui;
 
@@ -1334,6 +1334,12 @@ class PlPlayerController
       if (_playerCount == 0) {
         return;
       }
+      // 第十八批：开播前 CDN 探活竞速，谁先通谁播，
+      // 不再串行撞死链等超时（5750 coso1 长时间失败实锤）。
+      if (!isLive && dataSource is NetworkSource) {
+        dataSource = await _probeRaceCdn(dataSource);
+        this.dataSource = dataSource;
+      }
       // 配置Player 音轨、字幕等等
       await _createVideoController(dataSource, seekTo, volume, rotate);
 
@@ -1470,6 +1476,10 @@ class PlPlayerController
     }
 
     player.setMediaHeader(userAgent: BrowserUa.pc, referer: HttpString.baseUrl);
+    // 十八批：network-timeout 除 extras 外再直设属性，防被覆盖
+    try {
+      player.setProperty('network-timeout', '6');
+    } catch (_) {}
 
     _startListeners(player);
 
@@ -1564,30 +1574,152 @@ class PlPlayerController
   static const _cdnRotateHosts = [
     'upos-sz-mirrorcos.bilivideo.com',
     'upos-sz-mirrorhw.bilivideo.com',
+    'upos-sz-mirrorcoso1.bilivideo.com',
+    'upos-sz-mirrorhwo1.bilivideo.com',
     'upos-sz-mirrorcosb.bilivideo.com',
     'upos-sz-mirrorhwb.bilivideo.com',
     'upos-sz-mirroralib.bilivideo.com',
+    'upos-sz-mirroralio1.bilivideo.com',
     'upos-sz-mirrorali.bilivideo.com',
   ];
 
   Timer? _cdnWatchdogTimer;
+  // 第十八批：开播序号。每次 open/轮换递增，playing 事件记下
+  // 已播序号。十七批看门狗靠 isBuffering && buffered==0 判定，
+  // 续播时 buffered 被设成进度秒数、连接阶段 isBuffering 又常
+  // 为 false，实际几乎不触发——5750 仍长时间加载的真因之一。
+  int _cdnOpenSeq = 0;
+  int _cdnPlayedSeq = -1;
+  DateTime? _cdnOpenAt;
 
-  /// 第十七批：开播看门狗。打开后 7 秒仍在缓冲且一点缓冲都
-  /// 没有，不等 mpv 报错（死链报错可能拖几十秒），直接换
-  /// 线路。每次轮换重新计时，最多轮一圈防无限换。
+  bool get _cdnNotYetPlaying => _cdnPlayedSeq != _cdnOpenSeq;
+
+  static bool _cdnBlacklisted(String host) {
+    final exp = Pref.cdnBlacklist[host];
+    return exp != null && exp > DateTime.now().millisecondsSinceEpoch;
+  }
+
+  static void _blacklistCdn(String host) {
+    if (host.isEmpty || host == 'unknown') return;
+    final map = Pref.cdnBlacklist;
+    map[host] =
+        DateTime.now().add(const Duration(minutes: 10)).millisecondsSinceEpoch;
+    // 顺手清过期项，防无限膨胀
+    final now = DateTime.now().millisecondsSinceEpoch;
+    map.removeWhere((_, exp) => exp <= now);
+    Pref.cdnBlacklist = map;
+  }
+
+  /// 第十八批：开播前探活竞速。对候选域名并行发 Range 1 字节
+  /// 请求（带播放同款 UA/Referer），谁先返回 200/206 谁播；
+  /// 单探 2.5 秒超时，失败域名拉黑 10 分钟。全灭则保持原链
+  /// 交给看门狗/轮换兜底。只探视频链，音频同域名跟随。
+  Future<NetworkSource> _probeRaceCdn(NetworkSource source) async {
+    final video = source.videoSource;
+    if (!video.contains('/upgcxcode/')) return source;
+    final currentHost = Uri.tryParse(video)?.host ?? '';
+    final candidates = <String>[];
+    void addHost(String? h) {
+      if (h != null && h.isNotEmpty && !candidates.contains(h)) {
+        candidates.add(h);
+      }
+    }
+
+    addHost(Pref.lastGoodCdnHost);
+    addHost(currentHost);
+    for (final h in _cdnRotateHosts) {
+      addHost(h);
+    }
+    var pool = candidates.where((h) => !_cdnBlacklisted(h)).toList();
+    if (pool.isEmpty) pool = candidates;
+    pool = pool.take(6).toList();
+    final sw = Stopwatch()..start();
+    final clients = <HttpClient>[];
+    try {
+      // 等第一个探活成功的域名；全失败/超时才返回 null
+      final completer = Completer<String?>();
+      var pending = pool.length;
+      Timer(const Duration(milliseconds: 2600), () {
+        if (!completer.isCompleted) completer.complete(null);
+      });
+      for (final host in pool) {
+        () async {
+          final client = HttpClient()
+            ..connectionTimeout = const Duration(milliseconds: 2500);
+          clients.add(client);
+          String? result;
+          try {
+            final req = await client
+                .getUrl(Uri.parse(_rewriteCdnHost(video, host)))
+                .timeout(const Duration(milliseconds: 2500));
+            req.headers.set('User-Agent', BrowserUa.pc);
+            req.headers.set('Referer', HttpString.baseUrl);
+            req.headers.set('Range', 'bytes=0-0');
+            final resp = await req.close().timeout(
+              const Duration(milliseconds: 2500),
+            );
+            await resp.drain<void>().timeout(
+              const Duration(milliseconds: 1000),
+            );
+            if (resp.statusCode == 200 || resp.statusCode == 206) {
+              result = host;
+            } else {
+              _blacklistCdn(host);
+            }
+          } catch (_) {
+            _blacklistCdn(host);
+          }
+          pending--;
+          if (result != null && !completer.isCompleted) {
+            completer.complete(result);
+          } else if (pending == 0 && !completer.isCompleted) {
+            completer.complete(null);
+          }
+        }();
+      }
+      final winner = await completer.future;
+      if (winner == null) return source;
+      if (kDebugMode) {
+        debugPrint(
+          'PaJiPaJi cdn probe winner=$winner ${sw.elapsedMilliseconds}ms '
+          'pool=$pool',
+        );
+      }
+      if (winner == currentHost) return source;
+      return NetworkSource(
+        videoSource: _rewriteCdnHost(video, winner),
+        audioSource: source.audioSource == null
+            ? null
+            : _rewriteCdnHost(source.audioSource!, winner),
+      );
+    } finally {
+      for (final c in clients) {
+        c.close(force: true);
+      }
+    }
+  }
+
+  /// 开播看门狗（十八批重写）：打开 5 秒仍未收到 playing，
+  /// 不等 mpv 报错直接换线路；每次轮换重新计时，最多轮一圈。
   void _scheduleCdnWatchdog() {
     _cdnWatchdogTimer?.cancel();
     if (isLive || dataSource is! NetworkSource) return;
+    _cdnOpenSeq++;
+    final seq = _cdnOpenSeq;
+    _cdnOpenAt = DateTime.now();
     final source = dataSource.videoSource;
-    _cdnWatchdogTimer = Timer(const Duration(seconds: 7), () {
+    _cdnWatchdogTimer = Timer(const Duration(seconds: 5), () {
       if (isLive || dataSource is! NetworkSource) return;
-      if (dataSource.videoSource != source) return;
+      if (dataSource.videoSource != source || seq != _cdnOpenSeq) return;
       if (_cdnRotateIndex >= _cdnRotateHosts.length) return;
-      if ((_autoPlay || playerStatus.isPlaying) &&
-          isBuffering.value &&
-          buffered.value == 0) {
+      if ((_autoPlay || playerStatus.isPlaying) && _cdnNotYetPlaying) {
+        _blacklistCdn(_currentCdnHost);
+        final waited = _cdnOpenAt == null
+            ? 5
+            : DateTime.now().difference(_cdnOpenAt!).inSeconds;
         SmartDialog.showToast(
-          '视频链接打开失败（$_currentCdnHost），换线路重试中',
+          '视频链接打开失败（$_currentCdnHost），'
+          '换线路重试中（第${_cdnRotateIndex + 1}次，已等${waited}秒）',
           displayTime: const Duration(milliseconds: 1500),
         );
         refreshPlayer(rotateCdn: true);
@@ -1611,8 +1743,15 @@ class PlPlayerController
     if (_videoPlayerController case final ctr? when (ctr.current.isNotEmpty)) {
       final position = isLive ? null : ctr.state.position;
       if (rotateCdn && !isLive && dataSource is NetworkSource) {
-        final host =
-            _cdnRotateHosts[_cdnRotateIndex % _cdnRotateHosts.length];
+        // 十八批：轮换跳过拉黑域名与当前域名
+        var host = _cdnRotateHosts[_cdnRotateIndex % _cdnRotateHosts.length];
+        var guard = 0;
+        while ((_cdnBlacklisted(host) || host == _currentCdnHost) &&
+            guard < _cdnRotateHosts.length) {
+          _cdnRotateIndex++;
+          guard++;
+          host = _cdnRotateHosts[_cdnRotateIndex % _cdnRotateHosts.length];
+        }
         _cdnRotateIndex++;
         final video = _rewriteCdnHost(dataSource.videoSource, host);
         final audio = dataSource.audioSource == null
@@ -1738,6 +1877,11 @@ class PlPlayerController
           // 第十七批：记住成功开播的 CDN 域名，下次首选。
           if (!isLive && dataSource is NetworkSource) {
             Pref.lastGoodCdnHost = _currentCdnHost;
+            _cdnPlayedSeq = _cdnOpenSeq;
+            final map = Pref.cdnBlacklist;
+            if (map.remove(_currentCdnHost) != null) {
+              Pref.cdnBlacklist = map;
+            }
           }
           playerStatus = .playing;
           _stopWakeLockTimer();
@@ -1854,9 +1998,14 @@ class PlPlayerController
               // if (kDebugMode) {
               //   debugPrint("_buffered.value: ${_buffered.value}");
               // }
-              if (isBuffering.value && buffered.value == 0) {
+              if (_cdnNotYetPlaying) {
+                _blacklistCdn(_currentCdnHost);
+                final waited = _cdnOpenAt == null
+                    ? 0
+                    : DateTime.now().difference(_cdnOpenAt!).inSeconds;
                 SmartDialog.showToast(
-                  '视频链接打开失败（$_currentCdnHost），换线路重试中',
+                  '视频链接打开失败（$_currentCdnHost），'
+                  '换线路重试中（第${_cdnRotateIndex + 1}次，已等${waited}秒）',
                   displayTime: const Duration(milliseconds: 1500),
                 );
                 refreshPlayer(rotateCdn: true);

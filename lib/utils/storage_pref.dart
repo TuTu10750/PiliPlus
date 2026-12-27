@@ -776,6 +776,19 @@ abstract final class Pref {
     }
   }
 
+  /// PaJiPaJi 第十八批：CDN 域名短期拉黑（host->过期epoch毫秒），
+  /// 探活/打开失败的域名 10 分钟内不再首选，跨视频跨重启记忆。
+  static Map<String, int> get cdnBlacklist {
+    final raw = _setting.get(SettingBoxKey.cdnBlacklist);
+    if (raw is Map) {
+      return raw.map((k, v) => MapEntry(k.toString(), (v as num).toInt()));
+    }
+    return {};
+  }
+
+  static set cdnBlacklist(Map<String, int> v) =>
+      _setting.put(SettingBoxKey.cdnBlacklist, v);
+
   static bool get enableVerticalExpand =>
       _setting.get(SettingBoxKey.enableVerticalExpand, defaultValue: false);
 

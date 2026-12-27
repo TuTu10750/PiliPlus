@@ -218,6 +218,7 @@ abstract final class SettingBoxKey {
       verticalNoStretch = 'verticalNoStretch',
       pipDebugOverlay = 'pipDebugOverlay',
       lastGoodCdnHost = 'lastGoodCdnHost',
+      cdnBlacklist = 'cdnBlacklist',
       showVipDanmaku = 'showVipDanmaku',
       mergeDanmaku = 'mergeDanmaku',
       danmakuWeight = 'danmakuWeight',
