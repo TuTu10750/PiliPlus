@@ -52,6 +52,7 @@ import 'package:PiliPlus/utils/path_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
+import 'package:PiliPlus/utils/play_log.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:archive/archive.dart' show getCrc32;
@@ -1633,6 +1634,7 @@ class PlPlayerController
     var pool = candidates.where((h) => !_cdnBlacklisted(h)).toList();
     if (pool.isEmpty) pool = candidates;
     pool = pool.take(6).toList();
+    PlayLog.log('开播探活 候选=$pool 原链=$currentHost');
     final sw = Stopwatch()..start();
     final clients = <HttpClient>[];
     try {
@@ -1663,11 +1665,19 @@ class PlPlayerController
             );
             if (resp.statusCode == 200 || resp.statusCode == 206) {
               result = host;
+              PlayLog.log('探活通 $host ${sw.elapsedMilliseconds}ms');
             } else {
               _blacklistCdn(host);
+              PlayLog.log(
+                '探活失败 $host HTTP${resp.statusCode} '
+                '${sw.elapsedMilliseconds}ms 已拉黑',
+              );
             }
-          } catch (_) {
+          } catch (e) {
             _blacklistCdn(host);
+            PlayLog.log(
+              '探活失败 $host ${sw.elapsedMilliseconds}ms $e 已拉黑',
+            );
           }
           pending--;
           if (result != null && !completer.isCompleted) {
@@ -1678,6 +1688,9 @@ class PlPlayerController
         }();
       }
       final winner = await completer.future;
+      PlayLog.log(
+        '探活选链 winner=$winner 总耗时${sw.elapsedMilliseconds}ms',
+      );
       if (winner == null) return source;
       if (kDebugMode) {
         debugPrint(
@@ -1721,6 +1734,10 @@ class PlPlayerController
           '视频链接打开失败（$_currentCdnHost），'
           '换线路重试中（第${_cdnRotateIndex + 1}次，已等${waited}秒）',
           displayTime: const Duration(milliseconds: 1500),
+        );
+        PlayLog.log(
+          '看门狗换线路 host=$_currentCdnHost 第${_cdnRotateIndex + 1}次 '
+          '已等${waited}秒',
         );
         refreshPlayer(rotateCdn: true);
       }
@@ -1878,6 +1895,11 @@ class PlPlayerController
           if (!isLive && dataSource is NetworkSource) {
             Pref.lastGoodCdnHost = _currentCdnHost;
             _cdnPlayedSeq = _cdnOpenSeq;
+            PlayLog.log(
+              '开播成功 host=$_currentCdnHost '
+              '换线路$_cdnRotateIndex次 '
+              '耗时${_cdnOpenAt == null ? -1 : DateTime.now().difference(_cdnOpenAt!).inMilliseconds}ms',
+            );
             final map = Pref.cdnBlacklist;
             if (map.remove(_currentCdnHost) != null) {
               Pref.cdnBlacklist = map;
@@ -2007,6 +2029,10 @@ class PlPlayerController
                   '视频链接打开失败（$_currentCdnHost），'
                   '换线路重试中（第${_cdnRotateIndex + 1}次，已等${waited}秒）',
                   displayTime: const Duration(milliseconds: 1500),
+                );
+                PlayLog.log(
+                  '报错换线路 host=$_currentCdnHost '
+                  '第${_cdnRotateIndex + 1}次 已等${waited}秒 err=$event',
                 );
                 refreshPlayer(rotateCdn: true);
               }

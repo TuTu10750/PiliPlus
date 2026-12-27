@@ -21,6 +21,7 @@ import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/ios/pip_helper.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
+import 'package:PiliPlus/utils/play_log.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
@@ -390,6 +391,13 @@ List<SettingsModel> get playSettings => [
     leading: Icon(Icons.bug_report_outlined),
     setKey: SettingBoxKey.pipDebugOverlay,
     defaultVal: false,
+  ),
+  NormalModel(
+    title: '导出播放日志',
+    subtitle: '复制并分享最近开播的探活/选链/换线路记录，'
+        '加载慢时导出发回定层',
+    leading: const Icon(Icons.receipt_long_outlined),
+    onTap: (context, setState) => PlayLog.export(),
   ),
   NormalModel(
     title: '画面横向拉伸',
