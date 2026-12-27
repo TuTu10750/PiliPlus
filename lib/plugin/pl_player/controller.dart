@@ -1553,19 +1553,47 @@ class PlPlayerController
       ),
       play: false,
     );
+    _scheduleCdnWatchdog();
   }
 
 
   /// PaJiPaJi 第十六批：链接打开失败时轮换 CDN 域名重试。
   int _cdnRotateIndex = 0;
+  // 第十七批：ali 垫底——它正是当前大面积超时的坏线路，
+  // 轮换时先试 cos/hw 家族，最后才轮到它。
   static const _cdnRotateHosts = [
     'upos-sz-mirrorcos.bilivideo.com',
-    'upos-sz-mirrorali.bilivideo.com',
     'upos-sz-mirrorhw.bilivideo.com',
     'upos-sz-mirrorcosb.bilivideo.com',
-    'upos-sz-mirroralib.bilivideo.com',
     'upos-sz-mirrorhwb.bilivideo.com',
+    'upos-sz-mirroralib.bilivideo.com',
+    'upos-sz-mirrorali.bilivideo.com',
   ];
+
+  Timer? _cdnWatchdogTimer;
+
+  /// 第十七批：开播看门狗。打开后 7 秒仍在缓冲且一点缓冲都
+  /// 没有，不等 mpv 报错（死链报错可能拖几十秒），直接换
+  /// 线路。每次轮换重新计时，最多轮一圈防无限换。
+  void _scheduleCdnWatchdog() {
+    _cdnWatchdogTimer?.cancel();
+    if (isLive || dataSource is! NetworkSource) return;
+    final source = dataSource.videoSource;
+    _cdnWatchdogTimer = Timer(const Duration(seconds: 7), () {
+      if (isLive || dataSource is! NetworkSource) return;
+      if (dataSource.videoSource != source) return;
+      if (_cdnRotateIndex >= _cdnRotateHosts.length) return;
+      if ((_autoPlay || playerStatus.isPlaying) &&
+          isBuffering.value &&
+          buffered.value == 0) {
+        SmartDialog.showToast(
+          '视频链接打开失败（$_currentCdnHost），换线路重试中',
+          displayTime: const Duration(milliseconds: 1500),
+        );
+        refreshPlayer(rotateCdn: true);
+      }
+    });
+  }
 
   String _rewriteCdnHost(String url, String host) {
     final uri = Uri.tryParse(url);
@@ -1601,10 +1629,12 @@ class PlPlayerController
                     '!new_stream;!no_chapters;'
                     '%${audio.length}%$audio');
         }
-        return ctr.open(
+        final future = ctr.open(
           Media(media, start: position, extras: {...buffer}),
           play: true,
         );
+        _scheduleCdnWatchdog();
+        return future;
       }
       var media = ctr.current.last;
       if (!isLive) media = media.copyWith(start: position);
@@ -1705,6 +1735,10 @@ class PlPlayerController
       /// playing
       stream.playing.listen((bool playing) {
         if (playing) {
+          // 第十七批：记住成功开播的 CDN 域名，下次首选。
+          if (!isLive && dataSource is NetworkSource) {
+            Pref.lastGoodCdnHost = _currentCdnHost;
+          }
           playerStatus = .playing;
           _stopWakeLockTimer();
           _updatePlaybackState();
@@ -1812,8 +1846,8 @@ class PlPlayerController
             event.startsWith('tcp: ffurl_read returned ')) {
           EasyThrottle.throttle(
             'controllerStream.error.listen',
-            const Duration(milliseconds: 10000),
-            () => Timer(const Duration(milliseconds: 3000), () {
+            const Duration(milliseconds: 4000),
+            () => Timer(const Duration(milliseconds: 500), () {
               // if (kDebugMode) {
               //   debugPrint("isBuffering.value: ${isBuffering.value}");
               // }

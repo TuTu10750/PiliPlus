@@ -69,6 +69,58 @@ abstract final class VideoUtils {
     String? mcdnTf;
     String? mcdnUpgcxcode;
 
+    // PaJiPaJi 第十七批：备用URL（默认）不再原样取第一条。
+    // 接口给的第一条常是 mirrorali，12-25 起该线路大面积连接
+    // 超时（上游 #3769），5748 真机大部分视频先长时间加载、
+    // 失败换线路才播。候选按域名优先级选：上次成功开播的
+    // 域名最优先，其次 cos/hw 等，ali 家族垫底；只有 ali
+    // 候选时改写到上次成功域名（无记录用 cos，签名不绑域名，
+    // 第十六批轮换同路已真机验证能播）。
+    final backupMode =
+        defaultCDNService == CDNService.backupUrl ||
+        (isAudio && disableAudioCDN);
+    if (backupMode) {
+      final mirrors = <String>[];
+      for (final url in urls) {
+        if (_mirrorRegex.hasMatch(url) &&
+            Uri.parse(url).queryParameters['os'] != 'mcdn') {
+          mirrors.add(url);
+        }
+      }
+      if (mirrors.isNotEmpty) {
+        const priority = [
+          'upos-sz-mirrorcos.bilivideo.com',
+          'upos-sz-mirrorhw.bilivideo.com',
+          'upos-sz-mirrorcosb.bilivideo.com',
+          'upos-sz-mirrorhwb.bilivideo.com',
+          'upos-sz-mirroralib.bilivideo.com',
+          'upos-sz-mirrorali.bilivideo.com',
+        ];
+        final good = Pref.lastGoodCdnHost;
+        int rank(String url) {
+          final host = Uri.tryParse(url)?.host ?? '';
+          if (host == good) return -1;
+          final i = priority.indexOf(host);
+          return i < 0 ? priority.length : i;
+        }
+
+        mirrors.sort((a, b) => rank(a).compareTo(rank(b)));
+        final best = mirrors.first;
+        final bestHost = Uri.tryParse(best)?.host ?? '';
+        final aliFamily = bestHost.contains('mirrorali') &&
+            !bestHost.contains('mirroralib');
+        if (aliFamily) {
+          final target = (good != null && !good.contains('mirrorali'))
+              ? good
+              : CDNService.cos.host!;
+          return Uri.parse(best)
+              .replace(host: target, port: 443)
+              .toString();
+        }
+        return best;
+      }
+    }
+
     String last = '';
     for (final url in urls) {
       last = url;
@@ -78,10 +130,6 @@ abstract final class VideoUtils {
           // upos-sz-mirrorcoso1.bilivideo.com os=mcdn
           mcdnUpgcxcode = url;
         } else {
-          if (defaultCDNService == CDNService.backupUrl ||
-              (isAudio && disableAudioCDN)) {
-            return url;
-          }
           return uri.replace(host: defaultCDNService.host).toString();
         }
       }
@@ -121,7 +169,12 @@ abstract final class VideoUtils {
                   queryParameters: {'url': mcdnTf},
                 ).toString()
         : Uri.parse(mcdnUpgcxcode)
-              .replace(host: defaultCDNService.host ?? CDNService.ali.host)
+              .replace(
+                host:
+                    defaultCDNService.host ??
+                    Pref.lastGoodCdnHost ??
+                    CDNService.cos.host,
+              )
               .toString();
   }
 

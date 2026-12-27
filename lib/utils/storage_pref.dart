@@ -753,8 +753,28 @@ abstract final class Pref {
       _setting.get(SettingBoxKey.verticalNoStretch, defaultValue: true);
 
   /// PaJiPaJi 第六批：PiP 状态调试角标，默认关。
-  static bool get pipDebugOverlay =>
-      _setting.get(SettingBoxKey.pipDebugOverlay, defaultValue: false);
+  /// 第十七批：爸爸要去掉画面上方构建信息行。存量开着的一次性
+  /// 重置为关（迁移后他再手动开不会被二次重置），开关保留。
+  static bool get pipDebugOverlay {
+    const migKey = 'pipDebugOverlayMig17';
+    if (_setting.get(migKey) != true) {
+      _setting.put(migKey, true);
+      _setting.put(SettingBoxKey.pipDebugOverlay, false);
+    }
+    return _setting.get(SettingBoxKey.pipDebugOverlay, defaultValue: false);
+  }
+
+  /// PaJiPaJi 第十七批：上次成功开播的 CDN 域名，下次首选它，
+  /// 不再每次先撞 mirrorali 死链等超时。
+  static String? get lastGoodCdnHost =>
+      _setting.get(SettingBoxKey.lastGoodCdnHost) as String?;
+
+  static set lastGoodCdnHost(String? host) {
+    if (host == null || host.isEmpty) return;
+    if (lastGoodCdnHost != host) {
+      _setting.put(SettingBoxKey.lastGoodCdnHost, host);
+    }
+  }
 
   static bool get enableVerticalExpand =>
       _setting.get(SettingBoxKey.enableVerticalExpand, defaultValue: false);
@@ -956,6 +976,9 @@ abstract final class Pref {
     final bufSiz = (Pref.bufferSize * 0x100000).toStringAsFixed(0);
     return {
       'cache': 'yes',
+      // 第十七批：死链快速判失败。默认网络超时太长，mirrorali
+      // 打不开要干等几十秒才报错换线路；压到 6 秒。
+      'network-timeout': '6',
       'cache-secs': bufSec.toStringAsFixed(3),
       'demuxer-hysteresis-secs': (bufSec / 1.5).toStringAsFixed(3),
       'demuxer-max-bytes': bufSiz,
